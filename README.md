@@ -14,7 +14,8 @@ Each clip is a `POST` with `Content-Type: application/json` and exactly this sha
   "title": "City council approves riverfront park plan after “marathon” session",
   "image": "https://www.example.com/media/riverfront-park.jpg",
   "published_date": "2026-11-08T19:30:00.000Z",
-  "authors": ["María José Álvarez", "John E. Smith"]
+  "authors": ["María José Álvarez", "John E. Smith"],
+  "body_text": "The city council voted 7-2 late Tuesday to approve…\n\nSupporters packed the chamber…"
 }
 ```
 
@@ -25,6 +26,9 @@ Each clip is a `POST` with `Content-Type: application/json` and exactly this sha
 | `image` | The absolute URL of the lead image. |
 | `published_date` | ISO 8601 in UTC, or `""` if the page has no date. |
 | `authors` | Each author as a separate string, with “By …” and the publisher name removed. Empty array if none found. |
+| `body_text` | The story's text as plain paragraphs separated by blank lines, read from the page as the user sees it (so it works on sites that block scrapers, and behind paywalls the user is signed in to). Navigation, captions, share bars, newsletter boxes, related-story lists, author bios and ad slots are left out. Capped at 100,000 characters; `""` if none found. |
+
+After a successful send, the popup offers **Open in mEditor**, which opens the saved-stories screen set in `.library-url` at packaging time. (The workflow creates the story's row after the webhook returns, so the extension can't link to the new row itself.)
 
 ## How clips reach Glide
 
@@ -42,7 +46,7 @@ The extension only knows the relay's address. The relay checks each clip and add
 2. **Build the extension with that URL as its default:**
    ```bash
    echo 'https://meditor-relay.<you>.workers.dev/' > .webhook-url   # gitignored
-   npm run package      # → dist/meditor-extension-v1.3.2.zip
+   npm run package      # → dist/meditor-extension-v1.4.0.zip
    ```
    The packager refuses to bake in a raw `glideapps.com` URL, because users would then need the token.
 3. **Publish it** to the Chrome Web Store as an unlisted item (see [Publishing](#publishing-to-the-chrome-web-store)), and share the store link. Or **install the zip directly** on each computer:
@@ -108,7 +112,7 @@ Full policy: [PRIVACY.md](PRIVACY.md).
 - Detection runs entirely inside your browser.
 - Nothing is sent anywhere until you click **Send**, or until you turn on auto-send.
 - The only network request the extension makes is the webhook `POST`, sent without cookies.
-- The relay forwards only the five clip fields to Glide and stores nothing.
+- The relay forwards only the clip fields to Glide and stores nothing. Clip history in the browser keeps a word count, never the article text.
 - Settings sync through your Chrome profile. Clip history stays in local extension storage.
 
 ## Publishing to the Chrome Web Store

@@ -68,7 +68,7 @@ const pages = [
   {
     out: 'screenshot-2.png', w: 1280, h: 800,
     html: screenshot('Check every field<br>before it’s sent.',
-      'Fix a headline, swap the image, add or remove an author. The preview updates as you type.',
+      'Fix a headline, swap the image, edit the authors or the full article text. The preview updates as you type.',
       'popup-fields.png'),
   },
   {

@@ -6,3 +6,6 @@ dist/
 # Default webhook (your relay URL) baked into packaged builds (see scripts/package.sh)
 .webhook-url
 store/raw/
+
+# Link to the saved-stories screen, baked into packaged builds
+.library-url

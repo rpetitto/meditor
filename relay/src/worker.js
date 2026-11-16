@@ -3,7 +3,7 @@
  *
  * The Glide webhook URL and its bearer token live here as Worker secrets, so
  * neither ships inside the extension. The relay only forwards well-formed
- * clips ({url, title, image, published_date, authors}) sent from a Chrome
+ * clips ({url, title, image, published_date, authors, body_text}) sent from a Chrome
  * extension, and adds the Authorization header itself.
  *
  * Secrets (Worker → Settings → Variables and Secrets, type "Secret"):
@@ -18,9 +18,10 @@
  * the token never leaves this Worker and only valid clips reach Glide.
  */
 
-const MAX_BODY_BYTES = 16 * 1024;
-const LIMITS = { url: 2048, title: 500, image: 2048, published_date: 64, author: 120, authors: 25 };
-const FIELDS = ['url', 'title', 'image', 'published_date', 'authors'];
+// Room for a long article's text (up to 100,000 characters, up to 3 bytes each in UTF-8).
+const MAX_BODY_BYTES = 512 * 1024;
+const LIMITS = { url: 2048, title: 500, image: 2048, published_date: 64, author: 120, authors: 25, body_text: 100000 };
+const FIELDS = ['url', 'title', 'image', 'published_date', 'authors', 'body_text'];
 
 export default {
   async fetch(request, env) {
@@ -78,7 +79,7 @@ export default {
   },
 };
 
-/** Returns { payload } with exactly the five fields, or { error }. */
+/** Returns { payload } with exactly the known fields, or { error }. body_text is optional. */
 export function validatePayload(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { error: 'Body must be a JSON object.' };
 
@@ -116,7 +117,9 @@ export function validatePayload(data) {
     }).filter(Boolean);
 
     // Rebuild from the known fields only, so nothing extra is ever forwarded.
-    const payload = { url, title, image, published_date, authors };
+    const body_text = str('body_text', { max: LIMITS.body_text });
+
+    const payload = { url, title, image, published_date, authors, body_text };
     return { payload: Object.fromEntries(FIELDS.map((k) => [k, payload[k]])) };
   } catch (err) {
     return { error: err.message };

@@ -1,4 +1,4 @@
-import { getSettings, toPayload, shortHost, timeAgo } from '../shared/settings.js';
+import { getSettings, getLibraryUrl, toPayload, shortHost, timeAgo } from '../shared/settings.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -23,7 +23,7 @@ async function getTargetTab() {
 }
 
 async function requestExtraction(tabId) {
-  const ask = () => chrome.tabs.sendMessage(tabId, { type: 'meditor:extract' });
+  const ask = () => chrome.tabs.sendMessage(tabId, { type: 'meditor:extract', withBody: true });
   try {
     const res = await ask();
     if (res) return res;
@@ -42,6 +42,7 @@ function show(view) {
 async function load({ rescan = false } = {}) {
   if (!rescan) show('view-loading');
   state.settings = await getSettings();
+  state.libraryUrl = await getLibraryUrl();
 
   let tab;
   try {
@@ -218,9 +219,17 @@ function renderFields() {
   $('f-url-open').href = p.url || '#';
   $('f-image').value = p.image;
   $('f-date').value = isoToLocalInput(p.published_date);
+  $('f-body').value = p.body_text;
   renderDateHint();
+  renderBodyCount();
   renderThumb();
   renderChips();
+}
+
+function renderBodyCount() {
+  const t = state.payload.body_text.trim();
+  const words = t ? t.split(/\s+/).length : 0;
+  $('f-body-count').textContent = words ? `${words.toLocaleString()} words` : 'none found';
 }
 
 function renderDateHint() {
@@ -288,7 +297,24 @@ function highlightJson(obj) {
 }
 
 function renderJson() {
-  $('json-view').innerHTML = highlightJson(toPayload(state.payload));
+  // Long article text would bury the other fields, so the view shows its start only;
+  // Copy still copies everything.
+  const shown = toPayload(state.payload);
+  const extra = shown.body_text.length - 280;
+  if (extra > 0) shown.body_text = `${shown.body_text.slice(0, 280)}… (+${extra.toLocaleString()} more characters)`;
+  $('json-view').innerHTML = highlightJson(shown);
+}
+
+/** "Open in mEditor" link to the saved-stories screen, when the build has one. */
+function libraryLink() {
+  if (!state.libraryUrl) return null;
+  const a = document.createElement('button');
+  a.type = 'button';
+  a.className = 'footer__link';
+  a.id = 'open-library';
+  a.textContent = 'Open in mEditor';
+  a.addEventListener('click', () => chrome.tabs.create({ url: state.libraryUrl }));
+  return a;
 }
 
 function renderFooter() {
@@ -302,6 +328,7 @@ function renderFooter() {
   btn.querySelector('use').setAttribute('href', '#i-send');
 
   note.className = 'footer__note';
+  note.title = '';
   note.replaceChildren();
   if (!state.settings.webhookUrl) {
     btn.dataset.tone = 'quiet';
@@ -313,6 +340,8 @@ function renderFooter() {
     note.classList.add('ok');
     note.innerHTML = '<svg><use href="#i-check"/></svg>';
     note.append(`Already sent ${timeAgo(state.sentEntry.sentAt)}`);
+    const link = libraryLink();
+    if (link) note.append(' · ', link);
   } else {
     $('send-label').textContent = verdict === 'article' ? 'Send to mEditor' : 'Send anyway';
     note.textContent = 'Saves the article to mEditor';
@@ -352,6 +381,12 @@ function bindEditors() {
     const d = e.target.value ? new Date(e.target.value) : null;
     state.payload.published_date = d && !Number.isNaN(d.getTime()) ? d.toISOString() : '';
     renderDateHint();
+    onPayloadChanged();
+  });
+
+  $('f-body').addEventListener('input', (e) => {
+    state.payload.body_text = e.target.value;
+    renderBodyCount();
     onPayloadChanged();
   });
 
@@ -411,13 +446,17 @@ async function send() {
   btn.disabled = false;
 
   note.className = 'footer__note';
+  note.title = '';
   note.replaceChildren();
   if (res?.ok) {
     btn.dataset.state = 'sent';
     btn.querySelector('use').setAttribute('href', '#i-check');
     $('send-label').textContent = 'Saved to mEditor';
     note.classList.add('ok');
-    note.textContent = 'Saved just now';
+    note.textContent = res.textDropped ? 'Saved without the article text' : 'Saved just now';
+    if (res.textDropped) note.title = 'The mEditor service needs an update to accept article text.';
+    const link = libraryLink();
+    if (link) note.append(' · ', link);
     state.sentEntry = { sentAt: res.sentAt || Date.now() };
   } else {
     btn.dataset.state = 'error';

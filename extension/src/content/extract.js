@@ -526,6 +526,88 @@
     return words;
   }
 
+  // --- Article text ----------------------------------------------------------
+
+  const MAX_BODY_CHARS = 100000;
+  // Inside the article, leave out chrome that isn't the story itself.
+  const BODY_SKIP = [
+    'nav', 'aside', 'footer', 'form', 'figure', 'figcaption', 'button', 'select', 'noscript', 'template',
+    '[role="navigation"]', '[role="complementary"]', '[role="contentinfo"]', '[aria-hidden="true"]', '[hidden]',
+    '[class*="related" i]', '[class*="newsletter" i]', '[class*="share" i]', '[class*="social" i]',
+    '[class*="promo" i]', '[class*="subscribe" i]', '[class*="advert" i]', '[class*="byline" i]',
+    '[class*="caption" i]', '[class*="comments" i]', '[id*="comments" i]', '[class*="recirc" i]',
+    '[class*="read-more" i]', '[class*="readmore" i]', '[data-testid*="related" i]',
+    '[class*="native-ad" i]', '[data-native-ad-id]', '[class*="sponsor" i]', '[data-event="recirculation"]',
+    '[class*="author-card" i]', '[class*="author-bio" i]', '[class*="author-info" i]', '[class*="about-the-author" i]',
+  ].join(',');
+
+  // Share of an element's text that sits inside links. Story lists ("More from…", "Most
+  // popular", author cards) are almost all links; real paragraphs rarely are.
+  const linkShare = (el, length) => {
+    if (!length) return 0;
+    let linked = 0;
+    for (const a of el.querySelectorAll('a')) linked += text(a.innerText ?? a.textContent).length;
+    return linked / length;
+  };
+  const BOILERPLATE = /^(advertisement|sponsored( content)?|related( stories| articles)?|read more|read next|more from|sign up|subscribe|share( this)?|follow us|loading|skip to|recommended|most read|most popular|trending|more stories|top stories|latest news|you may also like|topics|tags|story continues below)/i;
+  // Commerce disclaimers some publishers append to every story.
+  const DISCLAIMER = /^(when you (buy|purchase|shop)\b.{0,40}\blinks?\b|we may (earn|receive) (a )?(small )?(commission|share)|(this|our) (article|post|story) (contains|may contain|includes) affiliate)/i;
+
+  const paragraphs = (s) => String(s || '')
+    .split(/\n\s*\n|\r?\n/)
+    .map((line) => text(line))
+    .filter(Boolean);
+
+  /** The story's text as plain paragraphs separated by blank lines. */
+  function extractBodyText(root, ld) {
+    const scope = root || document.body;
+    const skipped = (el) => {
+      const hit = el.closest(BODY_SKIP);
+      // Only skip containers inside the article, never a wrapper around the whole page.
+      return Boolean(hit && hit !== scope && scope.contains(hit));
+    };
+
+    const blocks = [];
+    const seen = new Set();
+    for (const el of $$('p, h2, h3, h4, h5, h6, li, blockquote, pre', scope)) {
+      if (el.matches('li, blockquote') && el.querySelector('p')) continue; // its <p>s are collected
+      if (skipped(el)) continue;
+      if (el.checkVisibility && !el.checkVisibility()) continue;
+      let t = text(el.innerText ?? el.textContent);
+      if (!t || (t.length < 60 && BOILERPLATE.test(t)) || (t.length < 400 && DISCLAIMER.test(t))) continue;
+      const share = linkShare(el, t.length);
+      if (el.matches('li') && share > 0.5) continue;
+      if (el.matches('h2, h3, h4, h5, h6') && share > 0.8) continue;
+      if (el.matches('p') && share > 0.9 && t.length < 300) continue;
+      if (el.matches('li')) t = `• ${t}`;
+      if (t.length > 20) {
+        if (seen.has(t)) continue; // responsive layouts often render the same paragraph twice
+        seen.add(t);
+      }
+      blocks.push({ t, heading: el.matches('h2, h3, h4, h5, h6') });
+    }
+    // A heading with nothing after it ("Most Popular", "More from…") is never story text.
+    while (blocks.length && blocks[blocks.length - 1].heading) blocks.pop();
+    let body = blocks.map((b) => b.t).join('\n\n');
+
+    // Publishers sometimes embed the full text in their metadata (often the case behind a
+    // paywall, where the page itself shows only a teaser). Prefer it when it's clearly longer.
+    const ldBody = typeof ld?.articleBody === 'string' ? paragraphs(ld.articleBody).join('\n\n') : '';
+    if (ldBody.length > body.length * 1.1) body = ldBody;
+
+    // Unusual layouts with no paragraph markup: fall back to the container's visible text.
+    if (body.length < 200) {
+      const fallback = paragraphs(scope.innerText ?? scope.textContent).join('\n\n');
+      if (fallback.length > body.length) body = fallback;
+    }
+
+    if (body.length > MAX_BODY_CHARS) {
+      const cut = body.lastIndexOf('\n\n', MAX_BODY_CHARS);
+      body = `${body.slice(0, cut > MAX_BODY_CHARS * 0.8 ? cut : MAX_BODY_CHARS).trimEnd()} …`;
+    }
+    return { text: body, words: body ? body.split(/\s+/).length : 0 };
+  }
+
   function detect(ctx) {
     const signals = [];
     let score = 0;
@@ -591,7 +673,7 @@
     return { verdict, kind, confidence, score, type: newsType || articleType || blogType || ctx.micro?.type || '', signals };
   }
 
-  function extract() {
+  function extract({ withBody = true } = {}) {
     const { nodes, resolve } = readJsonLd();
     const ldNode = pickArticleNode(nodes);
     const micro = readMicrodata();
@@ -607,7 +689,13 @@
       image: extractImage(ldNode, resolve, micro, root),
       published_date: date.value,
       authors,
+      body_text: '',
     };
+    // The article text is only gathered when it's needed (popup or auto-send), so that
+    // automatic detection stays light on every page.
+    const body = withBody ? extractBodyText(root, ldNode) : null;
+    if (body) data.body_text = body.text;
+    const readingWords = body?.words || words;
 
     const detection = detect({ ldNode, ldNodes: nodes, micro, date, authors, words });
     const description = text(meta('og:description', 'description', 'twitter:description')
@@ -621,8 +709,8 @@
         host: location.hostname.replace(/^www\./, ''),
         siteName: site,
         description: description.slice(0, 280),
-        wordCount: words,
-        readingMinutes: words ? Math.max(1, Math.round(words / 230)) : 0,
+        wordCount: readingWords,
+        readingMinutes: readingWords ? Math.max(1, Math.round(readingWords / 230)) : 0,
         favicon: absUrl($('link[rel~="icon" i][sizes="32x32"]')?.getAttribute('href')
           || $('link[rel~="icon" i]')?.getAttribute('href')
           || $('link[rel="apple-touch-icon" i]')?.getAttribute('href')
@@ -640,7 +728,7 @@
   function report() {
     let result;
     try {
-      result = extract();
+      result = extract({ withBody: false });
     } catch (err) {
       return;
     }
@@ -658,7 +746,7 @@
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (msg?.type === 'meditor:extract') {
         try {
-          sendResponse({ ok: true, result: extract() });
+          sendResponse({ ok: true, result: extract({ withBody: msg.withBody !== false }) });
         } catch (err) {
           sendResponse({ ok: false, error: String(err?.message || err) });
         }

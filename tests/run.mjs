@@ -37,14 +37,25 @@ const ROUTES = {
   '/local/bakery-celebrates-50-years': 'byline-dom.html',
   '/': 'homepage.html',
   '/products/trail-runner-3': 'product.html',
+  '/local/town-library-reopens': 'article-clutter.html',
+  '/2026/11/13/inside-the-race-to-rebuild-the-bridge': 'paywall.html',
 };
+
+// The story paragraphs of a fixture (plain <p> tags inside <article>, or the whole page).
+const paragraphsOf = (file) => {
+  const html = fs.readFileSync(path.join(FIX, file), 'utf8');
+  const scope = html.includes('<article>') ? html.slice(html.indexOf('<article>'), html.indexOf('</article>')) : html;
+  return [...scope.matchAll(/<p>([\s\S]*?)<\/p>/g)].map((m) => m[1].replace(/\s+/g, ' ').trim());
+};
+const NEWS_BODY = paragraphsOf('news-jsonld.html').join('\n\n');
 const received = [];
 const SECURE_TOKEN = 'test-token-7f3a9c';
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  // /hook accepts anything; /secure-hook answers like a real Glide trigger that has a bearer token.
-  if (url.pathname === '/hook' || url.pathname === '/secure-hook') {
+  // /hook accepts anything; /secure-hook answers like a real Glide trigger that has a bearer token;
+  // /small-hook behaves like a relay from before article text (16 KB limit).
+  if (url.pathname === '/hook' || url.pathname === '/secure-hook' || url.pathname === '/small-hook') {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'content-type, accept, authorization');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -52,6 +63,9 @@ const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => { body += c; });
     req.on('end', () => {
+      if (url.pathname === '/small-hook' && Buffer.byteLength(body) > 16 * 1024) {
+        return res.writeHead(413, { 'Content-Type': 'application/json' }).end('{"error":"Payload too large."}');
+      }
       if (url.pathname === '/secure-hook' && req.headers.authorization !== `Bearer ${SECURE_TOKEN}`) {
         return res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' }).end('Invalid bearer token');
       }
@@ -112,6 +126,7 @@ await test('JSON-LD @graph article: refs, entities, canonical, tracking params',
     image: `${ORIGIN}/media/riverfront-park.jpg`,
     published_date: '2026-11-08T19:30:00.000Z',
     authors: ['María José Álvarez', 'John E. Smith'],
+    body_text: NEWS_BODY,
   });
 });
 
@@ -124,6 +139,7 @@ await test('Meta tags only: author meta with "By" and publisher suffix, relative
     image: `${ORIGIN}/science/images/vents.jpg`,
     published_date: '2026-10-30T09:15:00.000Z',
     authors: ['Priya Raman'],
+    body_text: paragraphsOf('meta-only.html').join('\n\n'),
   });
 });
 
@@ -136,7 +152,39 @@ await test('No metadata at all: DOM byline, <time>, first large <img>, title suf
     image: `${ORIGIN}/img/bakery.jpg`,
     published_date: '2026-09-14T08:00:00.000Z',
     authors: ["Sam O'Neill"],
+    body_text: paragraphsOf('byline-dom.html').join('\n\n'),
   });
+});
+
+await test('article text keeps the story and drops page clutter', async () => {
+  const r = await extractFrom('/local/town-library-reopens');
+  assert.equal(r.data.body_text, [
+    'The town library reopened on Saturday after an eighteen-month renovation that added a children\'s wing, a maker space and a reading room overlooking the river.',
+    'A space for everyone',
+    'Librarians said the redesign was shaped by two years of public meetings, where residents asked for longer hours, more quiet study space and better access for wheelchair users.',
+    '• New hours: 8 a.m. to 9 p.m. on weekdays',
+    '• Free laptop lending for card holders',
+    'The project cost about four million dollars, most of it covered by a state grant and a voter-approved bond, and finished slightly under budget according to the town manager.',
+  ].join('\n\n'));
+});
+
+await test('behind a paywall, the full text embedded by the publisher is used', async () => {
+  const r = await extractFrom('/2026/11/13/inside-the-race-to-rebuild-the-bridge');
+  assert.equal(r.data.body_text.split('\n\n').length, 4);
+  assert.match(r.data.body_text, /^Crews worked through the night/);
+  assert.match(r.data.body_text, /inspection report would be published next month\.$/);
+  assert.doesNotMatch(r.data.body_text, /Subscribe/);
+});
+
+await test('article text is capped at 100,000 characters and skipped for badge-only checks', async () => {
+  const paras = Array.from({ length: 1500 }, (_, i) => `<p>Paragraph ${i} of a very long article, padded with enough words to take up real space in the text.</p>`);
+  await page.setContent(`<!doctype html><title>Long read</title><article><h1>Long read</h1>${paras.join('')}</article>`);
+  await page.addScriptTag({ path: EXTRACT_JS });
+  const full = await page.evaluate(() => globalThis.__meditor.extract());
+  assert.ok(full.data.body_text.length <= 100002, String(full.data.body_text.length));
+  assert.ok(full.data.body_text.endsWith(' …'));
+  const light = await page.evaluate(() => globalThis.__meditor.extract({ withBody: false }));
+  assert.equal(light.data.body_text, '');
 });
 
 await test('Homepage is not an article', async () => {
@@ -183,8 +231,16 @@ await test('forwards a valid clip to Glide with the bearer token, and only the f
   assert.equal(forwarded.length, 1);
   assert.equal(forwarded[0].url, RELAY_ENV.GLIDE_WEBHOOK_URL);
   assert.equal(forwarded[0].init.headers.Authorization, 'Bearer relay-secret');
-  assert.deepEqual(JSON.parse(forwarded[0].init.body), { ...GOOD, authors: ['A B'] });
+  assert.deepEqual(JSON.parse(forwarded[0].init.body), { ...GOOD, authors: ['A B'], body_text: '' });
   assert.equal(res.headers.get('access-control-allow-origin'), EXT_ORIGIN);
+});
+
+await test('forwards the article text, including long articles', async () => {
+  const long = Array.from({ length: 600 }, (_, i) => `Paragraph ${i} of a long story with plenty of words in it.`).join('\n\n');
+  const { res, forwarded } = await callRelay({ body: { ...GOOD, body_text: `  ${long}  ` } });
+  assert.equal(res.status, 200);
+  assert.ok(long.length > 30000);
+  assert.equal(JSON.parse(forwarded[0].init.body).body_text, long);
 });
 
 await test('rejects requests that are not from a Chrome extension', async () => {
@@ -209,8 +265,11 @@ await test('rejects malformed clips without calling Glide', async () => {
     assert.ok(json.error);
     assert.equal(forwarded.length, 0);
   }
-  const huge = await callRelay({ body: { ...GOOD, title: 'x'.repeat(20000) } });
+  const huge = await callRelay({ body: { ...GOOD, body_text: 'x'.repeat(600 * 1024) } });
   assert.equal(huge.res.status, 413);
+  const tooLong = await callRelay({ body: { ...GOOD, body_text: 'x'.repeat(100001) } });
+  assert.equal(tooLong.res.status, 400);
+  assert.match(tooLong.json.error, /body_text/);
 });
 
 await test('reports Glide token problems and outages without leaking the secret', async () => {
@@ -262,6 +321,9 @@ fs.cpSync(EXT, EXT_RUN, { recursive: true });
 const runManifest = JSON.parse(fs.readFileSync(path.join(EXT_RUN, 'manifest.json'), 'utf8'));
 runManifest.host_permissions = ['http://*/*', 'https://*/*'];
 fs.writeFileSync(path.join(EXT_RUN, 'manifest.json'), JSON.stringify(runManifest, null, 2));
+// As package.sh would bake it from .library-url.
+const LIBRARY_URL = `${ORIGIN}/library`;
+fs.writeFileSync(path.join(EXT_RUN, 'config.json'), JSON.stringify({ webhookUrl: '', libraryUrl: LIBRARY_URL }));
 
 await test('the shipped manifest asks for no site access up front', async () => {
   const mf = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));
@@ -382,7 +444,7 @@ if (SHOTS) {
 await test('JSON tab shows exactly the webhook schema', async () => {
   await popup.click('#tab-json');
   const json = JSON.parse(await popup.textContent('#json-view'));
-  assert.deepEqual(Object.keys(json), ['url', 'title', 'image', 'published_date', 'authors']);
+  assert.deepEqual(Object.keys(json), ['url', 'title', 'image', 'published_date', 'authors', 'body_text']);
   if (SHOTS) {
     await popup.evaluate(() => { document.getElementById('main').scrollTop = 1e4; });
     await popup.waitForTimeout(400);
@@ -406,6 +468,7 @@ await test('editing a field and pressing Send POSTs the edited JSON', async () =
   await popup.click('#send');
   await popup.waitForSelector('#send[data-state="sent"]', { timeout: 8000 });
   assert.equal(await popup.textContent('#send-label'), 'Saved to mEditor');
+  assert.equal(await popup.textContent('#open-library'), 'Open in mEditor');
   if (SHOTS) {
     await popup.evaluate(() => { document.getElementById('main').scrollTop = 0; });
     await popup.waitForTimeout(500);
@@ -419,7 +482,22 @@ await test('editing a field and pressing Send POSTs the edited JSON', async () =
     image: `${SITE}/media/riverfront-park.jpg`,
     published_date: '2026-11-08T19:30:00.000Z',
     authors: ['María José Álvarez', 'John E. Smith', 'Pat Lee'],
+    body_text: NEWS_BODY,
   });
+});
+
+await test('"Open in mEditor" opens the saved stories', async () => {
+  const opened = ctx.waitForEvent('page', { predicate: (p) => p.url() === LIBRARY_URL, timeout: 5000 });
+  await popup.click('#open-library');
+  const lib = await opened;
+  assert.equal(lib.url(), LIBRARY_URL);
+  await lib.close();
+});
+
+await test('the popup shows the article text with a word count', async () => {
+  const words = NEWS_BODY.split(/\s+/).length;
+  assert.equal(await popup.inputValue('#f-body'), NEWS_BODY);
+  assert.equal(await popup.textContent('#f-body-count'), `${words} words`);
 });
 
 await test('badge switches to "sent" and the popup remembers it', async () => {
@@ -471,15 +549,33 @@ await test('through the relay, Glide receives the clip with the token the extens
     image: `${SITE}/media/riverfront-park.jpg`,
     published_date: '2026-11-08T19:30:00.000Z',
     authors: ['Mar\u00eda Jos\u00e9 \u00c1lvarez', 'John E. Smith'],
+    body_text: NEWS_BODY,
   });
   // Nothing the extension stores or shows contains the token.
   const everything = await worker.evaluate(async () => JSON.stringify([await chrome.storage.sync.get(null), await chrome.storage.local.get(null)]));
   assert.ok(!everything.includes(SECURE_TOKEN));
+  assert.ok(!everything.includes(paragraphsOf('news-jsonld.html')[2]), 'article text was stored in history');
+  const latest = await worker.evaluate(async () => (await chrome.storage.local.get('history')).history[0]);
+  assert.equal(latest.bodyWords, NEWS_BODY.split(/\s+/).length);
   const opts = await ctx.newPage();
   await opts.goto(`chrome-extension://${extId}/src/options/options.html`);
   assert.equal(await opts.locator('#token').count(), 0);
   assert.ok(!(await opts.content()).includes(SECURE_TOKEN));
   await opts.close();
+});
+
+await test('a relay from before article text still saves the clip, without the text', async () => {
+  const before = received.length;
+  await worker.evaluate((url) => chrome.storage.sync.set({ webhookUrl: url }), `${ORIGIN}/small-hook`);
+  await popup.reload();
+  await popup.waitForSelector('#view-result:not([hidden])');
+  await popup.fill('#f-body', 'A very long article. '.repeat(1200));
+  await popup.click('#send');
+  await popup.waitForSelector('#send[data-state="sent"]', { timeout: 8000 });
+  assert.match(await popup.textContent('#footer-note'), /^Saved without the article text/);
+  assert.equal(received.length, before + 1);
+  assert.equal(received.at(-1).path, '/small-hook');
+  assert.equal(JSON.parse(received.at(-1).body).body_text, '');
 });
 
 await test('a relay with a stale token explains how to fix it', async () => {
@@ -551,6 +647,8 @@ await test('auto-send posts once per article when enabled', async () => {
   await new Promise((r) => setTimeout(r, 1500));
   assert.equal(received.length, before + 1);
   assert.equal(JSON.parse(received.at(-1).body).title, 'Researchers map deep-sea vents');
+  // Detection reports skip the text; auto-send fetches it from the page before sending.
+  assert.match(JSON.parse(received.at(-1).body).body_text, /^A team of oceanographers has completed/);
   await worker.evaluate(() => chrome.storage.sync.set({ autoSend: false, autoSendThreshold: 70 }));
   await p.close();
 });

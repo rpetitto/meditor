@@ -19,6 +19,13 @@ export async function getDefaultWebhookUrl() {
   return typeof webhookUrl === 'string' ? webhookUrl.trim() : '';
 }
 
+/** Where users can see their saved stories (an http(s) link), or '' when not configured. */
+export async function getLibraryUrl() {
+  const { libraryUrl } = await getConfig();
+  const url = typeof libraryUrl === 'string' ? libraryUrl.trim() : '';
+  return /^https?:\/\//i.test(url) ? url : '';
+}
+
 export const DEFAULTS = Object.freeze({
   webhookUrl: '',
   // Off by default: mEditor reads a page only when you click its icon (activeTab).
@@ -30,6 +37,8 @@ export const DEFAULTS = Object.freeze({
 });
 
 export const HISTORY_LIMIT = 100;
+// Article text sent with each clip is capped so a single clip stays a reasonable size.
+export const MAX_BODY_CHARS = 100000;
 
 export async function getSettings() {
   const [stored, fallback] = await Promise.all([chrome.storage.sync.get(DEFAULTS), getDefaultWebhookUrl()]);
@@ -54,6 +63,7 @@ export function toPayload(data = {}) {
     image: str(data.image),
     published_date: str(data.published_date),
     authors,
+    body_text: str(data.body_text).slice(0, MAX_BODY_CHARS),
   };
 }
 

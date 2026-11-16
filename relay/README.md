@@ -12,8 +12,8 @@ Anything inside a Chrome extension can be read by its users. So the Glide webhoo
 The relay forwards a request only when all of these hold:
 
 - it's a `POST` from a Chrome extension (`Origin: chrome-extension://…`)
-- the body is JSON under 16 KB
-- the body is a valid clip: `url` (required, http/https), `title`, `image` (http/https or empty), `published_date` (a date or empty), and `authors` (an array of strings)
+- the body is JSON under 512 KB
+- the body is a valid clip: `url` (required, http/https), `title`, `image` (http/https or empty), `published_date` (a date or empty), `authors` (an array of strings) and, optionally, `body_text` (the article text, up to 100,000 characters)
 
 Anything else is rejected and never reaches Glide. Extra fields are dropped. Error responses never include the secrets.
 

@@ -1,4 +1,4 @@
-import { getDefaultWebhookUrl, getSettings, saveSettings, originPattern, shortHost, timeAgo } from '../shared/settings.js';
+import { getDefaultWebhookUrl, getLibraryUrl, getSettings, saveSettings, originPattern, shortHost, timeAgo } from '../shared/settings.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -8,6 +8,8 @@ const SAMPLE = {
   image: 'https://example.com/lead-image.jpg',
   published_date: new Date().toISOString(),
   authors: ['mEditor Test'],
+  // Sample text so the receiving workflow learns the body_text field from the test clip.
+  body_text: 'This is a test clip from mEditor. When you clip a real article, this field holds the story’s full text.\n\nYou can delete this test clip.',
 };
 
 function setStatus(kind, text) {
@@ -133,6 +135,7 @@ async function renderHistory() {
     meta.textContent = [
       shortHost(p.url || ''),
       p.authors?.length ? p.authors.join(', ') : null,
+      h.bodyWords ? `${h.bodyWords.toLocaleString()} words` : null,
       `${!h.ok ? 'failed' : h.source === 'auto' ? 'auto-saved' : 'saved'} ${timeAgo(h.sentAt)}`,
     ].filter(Boolean).join(' · ');
     main.append(a, meta);
@@ -146,6 +149,12 @@ async function renderHistory() {
     li.append(thumb, main, tag);
     return li;
   }));
+}
+
+async function renderLibraryButton() {
+  const url = await getLibraryUrl();
+  $('open-library').hidden = !url;
+  $('open-library').onclick = url ? () => chrome.tabs.create({ url }) : null;
 }
 
 async function renderConnection(settings) {
@@ -167,6 +176,7 @@ async function init() {
   // Builds packaged without a default webhook have nothing to reset to.
   $('reset').hidden = !(await getDefaultWebhookUrl());
   await renderConnection(settings);
+  renderLibraryButton();
   if (!settings.webhookUrl) {
     setStatus('bad', 'Add your mEditor address under Advanced to start clipping.');
     $('webhook').focus();

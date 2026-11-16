@@ -38,7 +38,10 @@ async function getHistory() {
 
 async function addHistory(entry) {
   const history = await getHistory();
-  history.unshift(entry);
+  // Article text can be tens of KB per clip; 100 of those would blow the 10 MB storage
+  // quota. History keeps only a word count.
+  const { body_text: bodyText = '', ...payload } = entry.payload || {};
+  history.unshift({ ...entry, payload, bodyWords: bodyText ? bodyText.split(/\s+/).length : 0 });
   await chrome.storage.local.set({ history: history.slice(0, HISTORY_LIMIT) });
 }
 
@@ -73,15 +76,22 @@ async function sendToWebhook(rawPayload, { tabId, source = 'manual' } = {}) {
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
+  const post = (body) => fetch(target.href, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/plain, */*' },
+    body: JSON.stringify(body),
+    signal: controller.signal,
+    credentials: 'omit',
+    cache: 'no-store',
+  });
   try {
-    const res = await fetch(target.href, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/plain, */*' },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-      credentials: 'omit',
-      cache: 'no-store',
-    });
+    let res = await post(payload);
+    if (res.status === 413 && payload.body_text) {
+      // A relay that predates article text rejects the larger clip. Save the rest rather
+      // than nothing, and note why the text is missing.
+      res = await post({ ...payload, body_text: '' });
+      entry.textDropped = true;
+    }
     const body = (await res.text().catch(() => '')).slice(0, 500);
     Object.assign(entry, { ok: res.ok, status: res.status, response: body });
     if (!res.ok) {
@@ -115,6 +125,7 @@ async function sendToWebhook(rawPayload, { tabId, source = 'manual' } = {}) {
     status: entry.status,
     error: entry.error,
     detail: entry.detail,
+    textDropped: Boolean(entry.textDropped),
     response: entry.response,
     sentAt: entry.sentAt,
   };
@@ -145,7 +156,15 @@ async function onDetected(tabId, result) {
 
   inflight.add(url);
   try {
-    await sendToWebhook(result.data, { tabId, source: 'auto' });
+    // Detection reports skip the article text to stay light; fetch it now from the page.
+    let data = result.data;
+    try {
+      const full = await chrome.tabs.sendMessage(tabId, { type: 'meditor:extract', withBody: true });
+      if (full?.ok && full.result?.data?.url === url) data = full.result.data;
+    } catch {
+      // Tab navigated away or closed; send what we have.
+    }
+    await sendToWebhook(data, { tabId, source: 'auto' });
   } finally {
     inflight.delete(url);
   }
