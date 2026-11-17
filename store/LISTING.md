@@ -2,7 +2,7 @@
 
 Copy each value into the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole). The fields below follow the dashboard's tabs.
 
-**Upload:** `dist/meditor-extension-v1.4.0.zip` (built with `npm run package`, with the relay URL in `.webhook-url`).
+**Upload:** `dist/meditor-extension-v1.5.0.zip` (built with `npm run package`, with the relay URL in `.webhook-url`).
 
 ---
 
@@ -24,7 +24,7 @@ Open an article, click the mEditor icon, and you'll see:
 • A preview of the headline, lead image, publication and byline
 • Editable fields, so you can fix anything before it's saved
 
-Press "Send to mEditor" and the article is saved with its link, headline, lead image, publish date, authors and full text. Because mEditor reads the article right in your browser, it works even on sites that block automated tools. Links are cleaned of tracking codes, every author is listed separately, and articles you've already saved are marked so you don't clip them twice.
+Press "Send to mEditor" and the article is saved with its link, headline, summary, lead image, publish date, dateline, authors and full text. Because mEditor reads the article right in your browser, it works even on sites that block automated tools. Links are cleaned of tracking codes, every author is listed separately, and articles you've already saved are marked so you don't clip them twice.
 
 Built for real newsrooms: mEditor reads the details publishers build into their pages, and falls back to the visible byline and date when a page has none.
 
@@ -64,7 +64,7 @@ ALSO INCLUDES
 
 **Single purpose:**
 ```
-Clip news articles to mEditor: detect when the current page is a news article, show its link, headline, lead image, publish date, authors and text, and save them to mEditor when the user chooses.
+Clip news articles to mEditor: detect when the current page is a news article, show its link, headline, summary, lead image, publish date, dateline, authors and text, and save them to mEditor when the user chooses.
 ```
 
 **Permission justifications:**
@@ -83,7 +83,7 @@ All JavaScript is included in the package. The only network request sends the cl
 
 **Data usage.** Check these two:
 - ☑ **Web history**: the addresses of pages the user chooses to clip
-- ☑ **Website content**: the headline, lead image address, publish date, author names and article text of clipped pages
+- ☑ **Website content**: the headline, summary, lead image address, publish date, dateline, author names and article text of clipped pages
 
 Leave everything else unchecked: personally identifiable info, health, financial, authentication, personal communications, location, user activity.
 

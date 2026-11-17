@@ -5,8 +5,10 @@ const $ = (id) => document.getElementById(id);
 const SAMPLE = {
   url: 'https://example.com/2026/11/09/meditor-test',
   title: 'mEditor test clip — safe to delete',
+  description: 'A sample description, as shown in link previews.',
   image: 'https://example.com/lead-image.jpg',
   published_date: new Date().toISOString(),
+  dateline: 'WASHINGTON',
   authors: ['mEditor Test'],
   // Sample text so the receiving workflow learns the body_text field from the test clip.
   body_text: 'This is a test clip from mEditor. When you clip a real article, this field holds the story’s full text.\n\nYou can delete this test clip.',

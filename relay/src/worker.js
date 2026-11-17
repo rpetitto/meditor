@@ -3,7 +3,8 @@
  *
  * The Glide webhook URL and its bearer token live here as Worker secrets, so
  * neither ships inside the extension. The relay only forwards well-formed
- * clips ({url, title, image, published_date, authors, body_text}) sent from a Chrome
+ * clips ({url, title, description, image, published_date, dateline, authors,
+ * body_text}) sent from a Chrome
  * extension, and adds the Authorization header itself.
  *
  * Secrets (Worker → Settings → Variables and Secrets, type "Secret"):
@@ -20,8 +21,13 @@
 
 // Room for a long article's text (up to 100,000 characters, up to 3 bytes each in UTF-8).
 const MAX_BODY_BYTES = 512 * 1024;
-const LIMITS = { url: 2048, title: 500, image: 2048, published_date: 64, author: 120, authors: 25, body_text: 100000 };
-const FIELDS = ['url', 'title', 'image', 'published_date', 'authors', 'body_text'];
+const LIMITS = {
+  url: 2048, title: 500, description: 2000, image: 2048, published_date: 64, dateline: 120,
+  author: 120, authors: 25, body_text: 100000,
+};
+const FIELDS = ['url', 'title', 'description', 'image', 'published_date', 'dateline', 'authors', 'body_text'];
+// Reported by the health check so a deploy can be verified without sending a clip.
+const VERSION = '1.5';
 
 export default {
   async fetch(request, env) {
@@ -34,7 +40,7 @@ export default {
     }
     if (request.method === 'GET') {
       // Health check. Says whether the secrets are set, never what they are.
-      return json({ ok: true, service: 'meditor-relay', configured: isConfigured(env) }, 200, cors);
+      return json({ ok: true, service: 'meditor-relay', version: VERSION, fields: FIELDS, configured: isConfigured(env) }, 200, cors);
     }
     if (request.method !== 'POST') {
       return json({ error: 'Only POST is allowed.' }, 405, cors);
@@ -102,6 +108,8 @@ export function validatePayload(data) {
   try {
     const url = httpUrl(str('url', { required: true, max: LIMITS.url }), 'url');
     const title = str('title', { max: LIMITS.title });
+    const description = str('description', { max: LIMITS.description });
+    const dateline = str('dateline', { max: LIMITS.dateline });
     const image = httpUrl(str('image', { max: LIMITS.image }), 'image');
     const published_date = str('published_date', { max: LIMITS.published_date });
     if (published_date && Number.isNaN(Date.parse(published_date))) throw new Error('"published_date" must be a date.');
@@ -119,7 +127,7 @@ export function validatePayload(data) {
     // Rebuild from the known fields only, so nothing extra is ever forwarded.
     const body_text = str('body_text', { max: LIMITS.body_text });
 
-    const payload = { url, title, image, published_date, authors, body_text };
+    const payload = { url, title, description, image, published_date, dateline, authors, body_text };
     return { payload: Object.fromEntries(FIELDS.map((k) => [k, payload[k]])) };
   } catch (err) {
     return { error: err.message };

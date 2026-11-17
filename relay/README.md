@@ -13,7 +13,7 @@ The relay forwards a request only when all of these hold:
 
 - it's a `POST` from a Chrome extension (`Origin: chrome-extension://…`)
 - the body is JSON under 512 KB
-- the body is a valid clip: `url` (required, http/https), `title`, `image` (http/https or empty), `published_date` (a date or empty), `authors` (an array of strings) and, optionally, `body_text` (the article text, up to 100,000 characters)
+- the body is a valid clip: `url` (required, http/https), `title`, `description` (up to 2,000 characters), `image` (http/https or empty), `published_date` (a date or empty), `dateline` (up to 120 characters), `authors` (an array of strings) and `body_text` (the article text, up to 100,000 characters). Every field except `url` is optional.
 
 Anything else is rejected and never reaches Glide. Extra fields are dropped. Error responses never include the secrets.
 
@@ -36,7 +36,7 @@ Anything else is rejected and never reaches Glide. Extra fields are dropped. Err
    ```json
    {"ok":true,"service":"meditor-relay","configured":true}
    ```
-   If `configured` is `false`, a secret is missing.
+   If `configured` is `false`, a secret is missing. The response also shows the relay's `version` and the `fields` it forwards, so you can confirm an update went live.
 
 ### Option B: Wrangler CLI
 

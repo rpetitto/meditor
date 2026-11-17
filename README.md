@@ -12,8 +12,10 @@ Each clip is a `POST` with `Content-Type: application/json` and exactly this sha
 {
   "url": "https://www.example.com/2026/11/08/city-council-approves-riverfront-park-plan/",
   "title": "City council approves riverfront park plan after “marathon” session",
+  "description": "The 7-2 vote ends months of hearings and clears the way for construction next spring.",
   "image": "https://www.example.com/media/riverfront-park.jpg",
   "published_date": "2026-11-08T19:30:00.000Z",
+  "dateline": "RIVERTON, Ore.",
   "authors": ["María José Álvarez", "John E. Smith"],
   "body_text": "The city council voted 7-2 late Tuesday to approve…\n\nSupporters packed the chamber…"
 }
@@ -23,8 +25,10 @@ Each clip is a `POST` with `Content-Type: application/json` and exactly this sha
 | --- | --- |
 | `url` | The page's canonical URL, with tracking parameters (`utm_*`, `fbclid`, `gclid`, …) and `#fragments` removed. |
 | `title` | The article headline, with the trailing “– Site Name” removed. |
+| `description` | The article summary publishers declare for link previews: `og:description`, then the Twitter card, the meta description, then schema.org. Up to 2,000 characters; `""` if none. |
 | `image` | The absolute URL of the lead image. |
 | `published_date` | ISO 8601 in UTC, or `""` if the page has no date. |
+| `dateline` | Where the story was filed, as published: `WASHINGTON`, `LIMA, Peru`, `Paris`. Read from schema.org `dateline`, a marked-up dateline element, the opening of the first paragraph (“WASHINGTON (AP) —”, “LONDON, Nov 8 (Reuters) -”), or schema.org `locationCreated`. `""` when the story has none (many outlets don't use datelines). |
 | `authors` | Each author as a separate string, with “By …” and the publisher name removed. Empty array if none found. |
 | `body_text` | The story's text as plain paragraphs separated by blank lines, read from the page as the user sees it (so it works on sites that block scrapers, and behind paywalls the user is signed in to). Navigation, captions, share bars, newsletter boxes, related-story lists, author bios and ad slots are left out. Capped at 100,000 characters; `""` if none found. |
 
@@ -46,7 +50,7 @@ The extension only knows the relay's address. The relay checks each clip and add
 2. **Build the extension with that URL as its default:**
    ```bash
    echo 'https://meditor-relay.<you>.workers.dev/' > .webhook-url   # gitignored
-   npm run package      # → dist/meditor-extension-v1.4.0.zip
+   npm run package      # → dist/meditor-extension-v1.5.0.zip
    ```
    The packager refuses to bake in a raw `glideapps.com` URL, because users would then need the token.
 3. **Publish it** to the Chrome Web Store as an unlisted item (see [Publishing](#publishing-to-the-chrome-web-store)), and share the store link. Or **install the zip directly** on each computer:

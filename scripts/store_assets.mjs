@@ -63,7 +63,7 @@ const pages = [
     out: 'screenshot-1.png', w: 1280, h: 800,
     html: screenshot('Spot a news article.<br>Clip it in one click.',
       'mEditor reads the article you’re on and captures the details that matter.',
-      'popup-main.png', ['Headline, link and lead image', 'Publish date and every author', 'Confidence score you can inspect']),
+      'popup-main.png', ['Headline, summary and lead image', 'Publish date, dateline and every author', 'The full article text']),
   },
   {
     out: 'screenshot-2.png', w: 1280, h: 800,

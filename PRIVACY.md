@@ -1,6 +1,6 @@
 # mEditor privacy policy
 
-_Last updated: November 16, 2026_
+_Last updated: November 17, 2026_
 
 mEditor is a Chrome extension that detects news articles and, when asked, saves a short summary of an article to the mEditor service. This policy explains what mEditor reads, what it sends, and where that data goes.
 
@@ -9,18 +9,20 @@ mEditor is a Chrome extension that detects news articles and, when asked, saves 
 - **Only the page you choose, by default.** mEditor reads a page when you click its toolbar icon or press its keyboard shortcut. Chrome's `activeTab` permission limits this to the tab you're on, at that moment.
 - **Every page you visit, only if you turn it on.** If you switch on **Automatic detection** in mEditor's settings, Chrome asks you to allow access to all sites. mEditor then checks each page as you browse so it can show the article badge. That check runs entirely inside your browser and sends nothing anywhere. You can switch it off at any time; mEditor then gives the access back to Chrome.
 
-From a page, mEditor reads only its public metadata and the article itself: the page address, headline, lead image address, publish date, author names and the story's text. It does not read form fields, passwords, cookies, or your activity on the page.
+From a page, mEditor reads only its public metadata and the article itself: the page address, headline, description, lead image address, publish date, dateline, author names and the story's text. It does not read form fields, passwords, cookies, or your activity on the page.
 
 ## What mEditor sends, and when
 
-When you press **Send**, mEditor sends one record with exactly these six fields:
+When you press **Send**, mEditor sends one record with exactly these eight fields:
 
 | Field | Example |
 | --- | --- |
 | `url` | the article's address (tracking parameters removed) |
 | `title` | the headline |
+| `description` | the article's summary, as shown in link previews |
 | `image` | the address of the lead image (not the image itself) |
 | `published_date` | the publish date, if the page has one |
+| `dateline` | the place the story was filed from (for example "WASHINGTON"), if it has one |
 | `authors` | the author names shown on the article |
 | `body_text` | the text of the story as shown on the page (menus, ads, comments and related links left out) |
 

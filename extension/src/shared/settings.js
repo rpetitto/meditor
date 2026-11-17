@@ -60,8 +60,10 @@ export function toPayload(data = {}) {
   return {
     url: str(data.url),
     title: str(data.title),
+    description: str(data.description).slice(0, 2000),
     image: str(data.image),
     published_date: str(data.published_date),
+    dateline: str(data.dateline).slice(0, 120),
     authors,
     body_text: str(data.body_text).slice(0, MAX_BODY_CHARS),
   };

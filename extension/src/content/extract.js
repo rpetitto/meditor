@@ -608,6 +608,107 @@
     return { text: body, words: body ? body.split(/\s+/).length : 0 };
   }
 
+  // --- Description & dateline ------------------------------------------------
+
+  const MAX_DESCRIPTION_CHARS = 2000;
+
+  /** The article's summary, as publishers declare it for link previews (Open Graph first). */
+  function extractDescription(ld) {
+    const candidates = [
+      meta('og:description'),
+      meta('twitter:description'),
+      meta('description'),
+      typeof ld?.description === 'string' ? ld.description : '',
+      meta('dc.description', 'dcterms.abstract', 'sailthru.description'),
+    ];
+    for (const c of candidates) {
+      const t = text(c);
+      if (t) return t.slice(0, MAX_DESCRIPTION_CHARS);
+    }
+    return '';
+  }
+
+  const AGENCIES = 'AP|Reuters|AFP|CNN|CNBC|Bloomberg|dpa|DPA|UPI|Xinhua|Kyodo|ANSA|EFE|PA|NBC News|ABC News|CBS News|Associated Press|The Associated Press|Agence France-Presse';
+  const MONTH = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\\.?';
+  // "WASHINGTON (AP) — …", "SAN JUAN, Puerto Rico (AP) — …", "LONDON, Nov 8 (Reuters) - …", "NEW YORK — …"
+  const DATELINE_CAPS = new RegExp(
+    `^([A-Z][A-Z.'’\\- ]*[A-Z.])(?:,\\s+([A-Z][A-Za-z.'’\\- ]{1,40}?))?(?:,\\s+${MONTH}\\s+\\d{1,2}(?:,\\s+\\d{4})?)?`
+    + `\\s*(?:\\(\\s*(?:${AGENCIES})\\s*\\)|(?:${AGENCIES}))?\\s*(?:—|–|--|-)\\s`,
+  );
+  // Title-case cities only count with a news agency after them: "Paris (AFP) - …", "Washington CNN — …"
+  const DATELINE_AGENCY = new RegExp(
+    `^([A-Z][A-Za-z.'’\\- ]{1,40}?)(?:,\\s+([A-Z][A-Za-z.'’\\- ]{1,40}?))?(?:,\\s+${MONTH}\\s+\\d{1,2})?`
+    + `\\s*(?:\\(\\s*(?:${AGENCIES})\\s*\\)|(?:${AGENCIES}))\\s*(?:—|–|--|-)\\s`,
+  );
+
+  // Organisations that often open a sentence in capitals; never a place.
+  const NOT_PLACES = new Set(['NASA', 'FBI', 'CIA', 'NSA', 'WHO', 'NATO', 'UN', 'EU', 'US', 'U.S.', 'UK', 'IMF', 'OPEC', 'CDC',
+    'FDA', 'SEC', 'FTC', 'FCC', 'NFL', 'NBA', 'MLB', 'NHL', 'FIFA', 'UEFA', 'BBC', 'CNN', 'AI', 'GOP', 'IRS', 'DOJ', 'ICE',
+    'NHS', 'ECB', 'BREAKING', 'UPDATE', 'UPDATED', 'EXCLUSIVE', 'WATCH', 'LIVE', 'OPINION', 'ANALYSIS', 'EDITOR\'S NOTE']);
+
+  const plausibleLocation = (s) => s.length >= 2 && s.length <= 60 && !/\d/.test(s) && s.split(/\s+/).length <= 6;
+
+  /** The location at the start of a story's first paragraph, or ''. */
+  function datelineFromText(raw) {
+    const s = clean(raw).slice(0, 160);
+    for (const re of [DATELINE_CAPS, DATELINE_AGENCY]) {
+      const m = s.match(re);
+      if (!m || (!m[2] && NOT_PLACES.has(m[1].trim()))) continue;
+      const place = clean([m[1], m[2]].filter(Boolean).join(', '));
+      if (plausibleLocation(place)) return place;
+    }
+    return '';
+  }
+
+  /** Tidy a dateline the publisher marked up: drop the dash, agency and date around the place. */
+  function cleanDateline(raw) {
+    let s = text(raw);
+    if (!s) return '';
+    const fromText = datelineFromText(`${s} — x`);
+    if (fromText) return fromText;
+    s = s
+      .replace(/\s*(?:—|–|--|-)+\s*$/, '')
+      .replace(new RegExp(`\\s*\\(?\\b(?:${AGENCIES})\\b\\)?\\s*$`), '')
+      .replace(new RegExp(`,\\s*${MONTH}\\s+\\d{1,2}(?:,\\s*\\d{4})?\\s*$`, 'i'), '')
+      .replace(/[\s,]+$/, '');
+    return plausibleLocation(s) ? s : '';
+  }
+
+  function placeName(place, resolve) {
+    const p = resolve(Array.isArray(place) ? place[0] : place);
+    if (!p) return '';
+    if (typeof p === 'string') return text(p);
+    const address = resolve(p.address);
+    const parts = address && typeof address === 'object'
+      ? [address.addressLocality, address.addressRegion || address.addressCountry?.name || address.addressCountry]
+      : [];
+    return text(p.name || parts.filter((x) => typeof x === 'string' && x).join(', '));
+  }
+
+  /** Where the story was filed from: structured data, a dateline element, or the first paragraph. */
+  function extractDateline(ld, resolve, root) {
+    const fromLd = typeof ld?.dateline === 'string' ? cleanDateline(ld.dateline) : '';
+    if (fromLd) return fromLd;
+
+    const scope = root || document.body;
+    for (const sel of ['[itemprop~="dateline"]', '[class*="dateline" i]', '[data-testid*="dateline" i]', '.source__location', '[class*="article-location" i]', '[class*="story-location" i]']) {
+      for (const el of [...$$(sel, scope), ...$$(sel)].slice(0, 4)) {
+        const t = cleanDateline(el.getAttribute('content') || el.textContent);
+        if (t) return t;
+      }
+    }
+
+    for (const p of $$('p', scope).slice(0, 6)) {
+      if (p.closest('figure, figcaption, aside, nav, [class*="byline" i], [class*="caption" i]')) continue;
+      const t = clean(p.textContent);
+      if (t.length < 40) continue;
+      return datelineFromText(t); // only the first real paragraph can carry a dateline
+    }
+
+    const created = placeName(ld?.locationCreated, resolve);
+    return created && plausibleLocation(created) ? created : '';
+  }
+
   function detect(ctx) {
     const signals = [];
     let score = 0;
@@ -683,11 +784,14 @@
     const authors = extractAuthors(ldNode, resolve, micro, root, site);
     const words = countWords(root);
 
+    const description = extractDescription(ldNode);
     const data = {
       url: extractUrl(ldNode),
       title: extractTitle(ldNode, micro, site),
+      description,
       image: extractImage(ldNode, resolve, micro, root),
       published_date: date.value,
+      dateline: extractDateline(ldNode, resolve, root),
       authors,
       body_text: '',
     };
@@ -698,8 +802,6 @@
     const readingWords = body?.words || words;
 
     const detection = detect({ ldNode, ldNodes: nodes, micro, date, authors, words });
-    const description = text(meta('og:description', 'description', 'twitter:description')
-      || (typeof ldNode?.description === 'string' ? ldNode.description : ''));
 
     return {
       data,
@@ -740,7 +842,7 @@
     }
   }
 
-  globalThis.__meditor = { extract, report, version: 1 };
+  globalThis.__meditor = { extract, report, datelineFromText, version: 1 };
 
   if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

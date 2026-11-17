@@ -179,9 +179,19 @@ function renderPreview() {
   title.textContent = p.title || 'Untitled';
   title.classList.toggle('is-empty', !p.title);
 
+  const dek = $('preview-dek');
+  dek.textContent = p.description;
+  dek.hidden = !p.description;
+
   const meta = $('preview-meta');
   meta.replaceChildren();
   const parts = [];
+  if (p.dateline) {
+    const place = document.createElement('span');
+    place.className = 'preview__dateline';
+    place.textContent = p.dateline;
+    parts.push(place);
+  }
   if (p.authors.length) {
     const by = document.createElement('span');
     by.append('By ');
@@ -219,6 +229,8 @@ function renderFields() {
   $('f-url-open').href = p.url || '#';
   $('f-image').value = p.image;
   $('f-date').value = isoToLocalInput(p.published_date);
+  $('f-description').value = p.description;
+  $('f-dateline').value = p.dateline;
   $('f-body').value = p.body_text;
   renderDateHint();
   renderBodyCount();
@@ -365,6 +377,14 @@ function onPayloadChanged({ chips = false } = {}) {
 function bindEditors() {
   $('f-title').addEventListener('input', (e) => {
     state.payload.title = e.target.value.replace(/\s*\n\s*/g, ' ');
+    onPayloadChanged();
+  });
+  $('f-description').addEventListener('input', (e) => {
+    state.payload.description = e.target.value.replace(/\s*\n\s*/g, ' ');
+    onPayloadChanged();
+  });
+  $('f-dateline').addEventListener('input', (e) => {
+    state.payload.dateline = e.target.value;
     onPayloadChanged();
   });
   $('f-url').addEventListener('input', (e) => {

@@ -48,6 +48,7 @@ const paragraphsOf = (file) => {
   return [...scope.matchAll(/<p>([\s\S]*?)<\/p>/g)].map((m) => m[1].replace(/\s+/g, ' ').trim());
 };
 const NEWS_BODY = paragraphsOf('news-jsonld.html').join('\n\n');
+const NEWS_DESCRIPTION = 'The 7-2 vote ends months of hearings and clears the way for construction next spring.';
 const received = [];
 const SECURE_TOKEN = 'test-token-7f3a9c';
 
@@ -123,8 +124,10 @@ await test('JSON-LD @graph article: refs, entities, canonical, tracking params',
   assert.deepEqual(r.data, {
     url: `${ORIGIN}/2026/11/08/city-council-approves-riverfront-park-plan/?id=42`,
     title: 'City council approves riverfront park plan after “marathon” session',
+    description: NEWS_DESCRIPTION,
     image: `${ORIGIN}/media/riverfront-park.jpg`,
     published_date: '2026-11-08T19:30:00.000Z',
+    dateline: 'RIVERTON, Ore.',
     authors: ['María José Álvarez', 'John E. Smith'],
     body_text: NEWS_BODY,
   });
@@ -136,8 +139,10 @@ await test('Meta tags only: author meta with "By" and publisher suffix, relative
   assert.deepEqual(r.data, {
     url: `${ORIGIN}/science/researchers-map-deep-sea-vents`,
     title: 'Researchers map deep-sea vents',
+    description: '',
     image: `${ORIGIN}/science/images/vents.jpg`,
     published_date: '2026-10-30T09:15:00.000Z',
+    dateline: 'WOODS HOLE, Mass.',
     authors: ['Priya Raman'],
     body_text: paragraphsOf('meta-only.html').join('\n\n'),
   });
@@ -149,8 +154,10 @@ await test('No metadata at all: DOM byline, <time>, first large <img>, title suf
   assert.deepEqual(r.data, {
     url: `${ORIGIN}/local/bakery-celebrates-50-years`,
     title: 'Local bakery celebrates 50 years',
+    description: '',
     image: `${ORIGIN}/img/bakery.jpg`,
     published_date: '2026-09-14T08:00:00.000Z',
+    dateline: '',
     authors: ["Sam O'Neill"],
     body_text: paragraphsOf('byline-dom.html').join('\n\n'),
   });
@@ -185,6 +192,38 @@ await test('article text is capped at 100,000 characters and skipped for badge-o
   assert.ok(full.data.body_text.endsWith(' …'));
   const light = await page.evaluate(() => globalThis.__meditor.extract({ withBody: false }));
   assert.equal(light.data.body_text, '');
+});
+
+await test('datelines are read in the common wire-service styles', async () => {
+  await page.setContent('<!doctype html><title>t</title>');
+  await page.addScriptTag({ path: EXTRACT_JS });
+  const cases = [
+    ['WASHINGTON (AP) — The Senate voted on Tuesday.', 'WASHINGTON'],
+    ['SAN JUAN, Puerto Rico (AP) — Officials said power was restored.', 'SAN JUAN, Puerto Rico'],
+    ["LONDON, Nov 8 (Reuters) - Britain's economy grew.", 'LONDON'],
+    ['NEW YORK — Stocks rose on Monday as investors cheered earnings.', 'NEW YORK'],
+    ['KYIV, Ukraine — Russian drones struck the capital overnight.', 'KYIV, Ukraine'],
+    ['Paris (AFP) - France announced new measures on Wednesday.', 'Paris'],
+    ['Washington CNN — President Donald Trump offered his assessment.', 'Washington'],
+    ['The city council voted 7-2 late Tuesday — a surprise to many.', ''],
+    ['NASA — the space agency — said the launch would slip a week.', ''],
+    ['U.S. stocks fell sharply — the worst day since March.', ''],
+  ];
+  for (const [input, want] of cases) {
+    assert.equal(await page.evaluate((s) => globalThis.__meditor.datelineFromText(s), input), want, input);
+  }
+});
+
+await test('a marked-up dateline element and the description fallbacks are used', async () => {
+  await page.setContent(`<!doctype html><title>t</title>
+    <meta name="twitter:description" content="Twitter card summary.">
+    <meta name="description" content="Plain meta description.">
+    <article><h1>Storm hits coast</h1><div class="source"><span class="source__location">Miami</span> <span class="source__text">CNN</span></div>
+    <p>A powerful storm battered the coast overnight, knocking out power to thousands of homes and businesses.</p></article>`);
+  await page.addScriptTag({ path: EXTRACT_JS });
+  const r = await page.evaluate(() => globalThis.__meditor.extract({ withBody: false }));
+  assert.equal(r.data.dateline, 'Miami');
+  assert.equal(r.data.description, 'Twitter card summary.');
 });
 
 await test('Homepage is not an article', async () => {
@@ -231,7 +270,7 @@ await test('forwards a valid clip to Glide with the bearer token, and only the f
   assert.equal(forwarded.length, 1);
   assert.equal(forwarded[0].url, RELAY_ENV.GLIDE_WEBHOOK_URL);
   assert.equal(forwarded[0].init.headers.Authorization, 'Bearer relay-secret');
-  assert.deepEqual(JSON.parse(forwarded[0].init.body), { ...GOOD, authors: ['A B'], body_text: '' });
+  assert.deepEqual(JSON.parse(forwarded[0].init.body), { ...GOOD, authors: ['A B'], description: '', dateline: '', body_text: '' });
   assert.equal(res.headers.get('access-control-allow-origin'), EXT_ORIGIN);
 });
 
@@ -241,6 +280,17 @@ await test('forwards the article text, including long articles', async () => {
   assert.equal(res.status, 200);
   assert.ok(long.length > 30000);
   assert.equal(JSON.parse(forwarded[0].init.body).body_text, long);
+});
+
+await test('forwards the description and dateline', async () => {
+  const { res, forwarded } = await callRelay({ body: { ...GOOD, description: ' A summary. ', dateline: 'LIMA, Peru' } });
+  assert.equal(res.status, 200);
+  const sent = JSON.parse(forwarded[0].init.body);
+  assert.equal(sent.description, 'A summary.');
+  assert.equal(sent.dateline, 'LIMA, Peru');
+  assert.deepEqual(Object.keys(sent), ['url', 'title', 'description', 'image', 'published_date', 'dateline', 'authors', 'body_text']);
+  const tooLong = await callRelay({ body: { ...GOOD, dateline: 'x'.repeat(121) } });
+  assert.equal(tooLong.res.status, 400);
 });
 
 await test('rejects requests that are not from a Chrome extension', async () => {
@@ -281,7 +331,11 @@ await test('reports Glide token problems and outages without leaking the secret'
   const unconfigured = await callRelay({ env: {} });
   assert.equal(unconfigured.res.status, 500);
   const health = await callRelay({ method: 'GET' });
-  assert.deepEqual(health.json, { ok: true, service: 'meditor-relay', configured: true });
+  assert.deepEqual(health.json, {
+    ok: true, service: 'meditor-relay', version: '1.5',
+    fields: ['url', 'title', 'description', 'image', 'published_date', 'dateline', 'authors', 'body_text'],
+    configured: true,
+  });
   for (const r of [rejected, down, unconfigured, health]) {
     const text = JSON.stringify(r.json);
     assert.ok(!text.includes('relay-secret') && !text.includes('glide.test'), text);
@@ -444,7 +498,7 @@ if (SHOTS) {
 await test('JSON tab shows exactly the webhook schema', async () => {
   await popup.click('#tab-json');
   const json = JSON.parse(await popup.textContent('#json-view'));
-  assert.deepEqual(Object.keys(json), ['url', 'title', 'image', 'published_date', 'authors', 'body_text']);
+  assert.deepEqual(Object.keys(json), ['url', 'title', 'description', 'image', 'published_date', 'dateline', 'authors', 'body_text']);
   if (SHOTS) {
     await popup.evaluate(() => { document.getElementById('main').scrollTop = 1e4; });
     await popup.waitForTimeout(400);
@@ -479,8 +533,10 @@ await test('editing a field and pressing Send POSTs the edited JSON', async () =
   assert.deepEqual(JSON.parse(received[0].body), {
     url: `${SITE}/2026/11/08/city-council-approves-riverfront-park-plan/?id=42`,
     title: 'City council approves riverfront park plan after “marathon” session',
+    description: NEWS_DESCRIPTION,
     image: `${SITE}/media/riverfront-park.jpg`,
     published_date: '2026-11-08T19:30:00.000Z',
+    dateline: 'RIVERTON, Ore.',
     authors: ['María José Álvarez', 'John E. Smith', 'Pat Lee'],
     body_text: NEWS_BODY,
   });
@@ -492,6 +548,13 @@ await test('"Open in mEditor" opens the saved stories', async () => {
   const lib = await opened;
   assert.equal(lib.url(), LIBRARY_URL);
   await lib.close();
+});
+
+await test('the popup shows the description and dateline', async () => {
+  assert.equal(await popup.textContent('#preview-dek'), NEWS_DESCRIPTION);
+  assert.equal(await popup.textContent('#preview-meta .preview__dateline'), 'RIVERTON, Ore.');
+  assert.equal(await popup.inputValue('#f-description'), NEWS_DESCRIPTION);
+  assert.equal(await popup.inputValue('#f-dateline'), 'RIVERTON, Ore.');
 });
 
 await test('the popup shows the article text with a word count', async () => {
@@ -546,8 +609,10 @@ await test('through the relay, Glide receives the clip with the token the extens
   assert.deepEqual(JSON.parse(received.at(-1).body), {
     url: `${SITE}/2026/11/08/city-council-approves-riverfront-park-plan/?id=42`,
     title: 'City council approves riverfront park plan after \u201cmarathon\u201d session',
+    description: NEWS_DESCRIPTION,
     image: `${SITE}/media/riverfront-park.jpg`,
     published_date: '2026-11-08T19:30:00.000Z',
+    dateline: 'RIVERTON, Ore.',
     authors: ['Mar\u00eda Jos\u00e9 \u00c1lvarez', 'John E. Smith'],
     body_text: NEWS_BODY,
   });
@@ -648,7 +713,8 @@ await test('auto-send posts once per article when enabled', async () => {
   assert.equal(received.length, before + 1);
   assert.equal(JSON.parse(received.at(-1).body).title, 'Researchers map deep-sea vents');
   // Detection reports skip the text; auto-send fetches it from the page before sending.
-  assert.match(JSON.parse(received.at(-1).body).body_text, /^A team of oceanographers has completed/);
+  assert.match(JSON.parse(received.at(-1).body).body_text, /^WOODS HOLE, Mass\. \(AP\) — A team of oceanographers/);
+  assert.equal(JSON.parse(received.at(-1).body).dateline, 'WOODS HOLE, Mass.');
   await worker.evaluate(() => chrome.storage.sync.set({ autoSend: false, autoSendThreshold: 70 }));
   await p.close();
 });

@@ -83,6 +83,7 @@
             <span id="preview-site"></span>
           </div>
           <h1 class="preview__title" id="preview-title"></h1>
+          <p class="preview__dek" id="preview-dek" hidden></p>
           <p class="preview__meta" id="preview-meta"></p>
         </div>
       </article>
@@ -99,6 +100,10 @@
           <textarea id="f-title" rows="2" spellcheck="true"></textarea>
         </label>
         <label class="field">
+          <span class="field__label">Description</span>
+          <textarea id="f-description" rows="2" spellcheck="true" placeholder="No description found"></textarea>
+        </label>
+        <label class="field">
           <span class="field__label">URL <a class="field__link" id="f-url-open" target="_blank" rel="noopener noreferrer" title="Open URL"><svg><use href="#i-external"/></svg></a></span>
           <input id="f-url" type="url" spellcheck="false" />
         </label>
@@ -112,6 +117,10 @@
         <label class="field">
           <span class="field__label">Published <span class="field__hint" id="f-date-iso"></span></span>
           <input id="f-date" type="datetime-local" step="60" />
+        </label>
+        <label class="field">
+          <span class="field__label">Dateline</span>
+          <input id="f-dateline" type="text" spellcheck="false" placeholder="e.g. WASHINGTON" />
         </label>
         <div class="field">
           <span class="field__label" id="authors-label">Authors</span>
