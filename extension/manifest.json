@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "mEditor — News Clipper",
   "short_name": "mEditor",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Spots news articles and clips their link, headline, lead image, publish date and authors to mEditor.",
   "minimum_chrome_version": "110",
   "icons": {

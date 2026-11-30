@@ -836,7 +836,7 @@
     }
     lastReportedHref = location.href;
     try {
-      chrome.runtime.sendMessage({ type: 'meditor:detected', result }).catch(() => {});
+      chrome.runtime.sendMessage({ type: 'meditor:detected', result, visible: document.visibilityState === 'visible' }).catch(() => {});
     } catch {
       // Extension was reloaded/uninstalled; this orphaned script can stay silent.
     }
@@ -857,6 +857,26 @@
     });
 
     report();
+
+    // Browsers that draw their own tabs (such as Crest) don't always tell extensions which
+    // tab is on screen, so the page says when it is being used. This stays inside the
+    // browser: it only tells mEditor's own background worker.
+    let lastPing = 0;
+    const ping = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastPing < 2000) return;
+      lastPing = now;
+      try {
+        chrome.runtime.sendMessage({ type: 'meditor:active', url: location.href }).catch(() => {});
+      } catch {
+        // Extension reloaded; stay quiet.
+      }
+    };
+    document.addEventListener('visibilitychange', ping);
+    window.addEventListener('focus', ping);
+    window.addEventListener('pointerdown', ping, { capture: true, passive: true });
+    window.addEventListener('keydown', ping, { capture: true, passive: true });
 
     // Single-page apps change the URL without reloading; re-detect after they settle.
     let timer;

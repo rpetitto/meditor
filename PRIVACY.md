@@ -1,6 +1,6 @@
 # mEditor privacy policy
 
-_Last updated: November 17, 2026_
+_Last updated: November 30, 2026_
 
 mEditor is a Chrome extension that detects news articles and, when asked, saves a short summary of an article to the mEditor service. This policy explains what mEditor reads, what it sends, and where that data goes.
 
@@ -42,6 +42,7 @@ The data is used only to collect the articles you clip in mEditor. It is **not s
 ## What stays on your device
 
 - **Settings** (the destination address, Automatic detection, Auto-send and its threshold) are kept in Chrome's extension storage. If Chrome sync is on, Chrome syncs these settings to your other computers.
+- **The tab you last used.** When automatic detection is on, or after you open mEditor on a page, the page tells mEditor when you view or click it, so mEditor can find the article in browsers that don't report the current tab to extensions. Only the most recent page's address is kept, in the browser's memory, and it's cleared when you quit the browser. It is never sent anywhere.
 - **Recent clips** (the last 100 records you sent, with the time and result, but not the article text) are kept only on this computer, in local extension storage. You can clear them in mEditor's settings at any time.
 
 mEditor has no analytics, no tracking, no ads and no remote code.

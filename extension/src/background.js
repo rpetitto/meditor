@@ -171,6 +171,20 @@ async function onDetected(tabId, result) {
 }
 
 // -----------------------------------------------------------------------------
+// The page the user last used
+// -----------------------------------------------------------------------------
+// Pages report themselves when they're viewed or clicked. The popup falls back to this
+// when the browser reports an internal page as the active tab (Crest does).
+
+const LAST_ACTIVE_MAX_AGE = 6 * 60 * 60 * 1000;
+
+async function recordActive(tab, url) {
+  const href = url || tab.url || '';
+  if (!/^https?:/i.test(href)) return;
+  await chrome.storage.session.set({ lastActive: { tabId: tab.id, windowId: tab.windowId, url: href, at: Date.now() } }).catch(() => {});
+}
+
+// -----------------------------------------------------------------------------
 // Messaging
 // -----------------------------------------------------------------------------
 
@@ -180,8 +194,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   switch (msg?.type) {
     case 'meditor:detected':
-      if (sender.tab?.id != null && msg.result) onDetected(sender.tab.id, msg.result);
+      if (sender.tab?.id != null && msg.result) {
+        onDetected(sender.tab.id, msg.result);
+        if (msg.visible && !sender.frameId) recordActive(sender.tab, msg.result.page?.href);
+      }
       return false;
+
+    case 'meditor:active':
+      if (sender.tab?.id != null && !sender.frameId) recordActive(sender.tab, msg.url);
+      return false;
+
+    case 'meditor:last-active':
+      chrome.storage.session.get('lastActive').then(({ lastActive }) => {
+        const fresh = lastActive && Date.now() - lastActive.at < LAST_ACTIVE_MAX_AGE;
+        sendResponse({ lastActive: fresh ? lastActive : null });
+      }).catch(() => sendResponse({ lastActive: null }));
+      return true;
 
     case 'meditor:send':
       sendToWebhook(msg.payload, { tabId: msg.tabId, source: msg.source === 'test' ? 'test' : 'manual' }).then(sendResponse);

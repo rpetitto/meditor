@@ -50,7 +50,7 @@ The extension only knows the relay's address. The relay checks each clip and add
 2. **Build the extension with that URL as its default:**
    ```bash
    echo 'https://meditor-relay.<you>.workers.dev/' > .webhook-url   # gitignored
-   npm run package      # → dist/meditor-extension-v1.5.1.zip
+   npm run package      # → dist/meditor-extension-v1.5.2.zip
    ```
    The packager refuses to bake in a raw `glideapps.com` URL, because users would then need the token.
 3. **Publish it** to the Chrome Web Store as an unlisted item (see [Publishing](#publishing-to-the-chrome-web-store)), and share the store link. Or **install the zip directly** on each computer:
@@ -72,6 +72,7 @@ Works in Chrome 110+ and other Chromium browsers (Edge, Brave, Arc).
 - **Fix anything before sending.** Title, URL, image, date and author chips are all editable, and the *JSON payload* tab shows exactly what will be posted.
 - **Click Send to mEditor** (or press <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd>). The button turns green ("Saved to mEditor") when the clip is saved. If it fails, it turns red with a plain explanation; hover the message for the technical detail.
 - On pages that don't look like articles, the button becomes **Send anyway**. Detection guides you but never blocks you.
+- **Crest and other browsers that draw their own tabs** may report an internal page as the current tab. mEditor then uses the page you last viewed or clicked. The first time, the popup offers **Allow mEditor to find the article**, which grants site access and turns on automatic detection so pages can report themselves.
 
 ### Settings
 

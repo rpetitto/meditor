@@ -494,12 +494,39 @@ await test('split view: when Chrome reports the other pane as active, the articl
   await p.close();
 });
 
+const clearLastActive = () => worker.evaluate(() => chrome.storage.session.remove('lastActive'));
+
+await test('pages report themselves when you use them', async () => {
+  await clearLastActive();
+  await article.bringToFront();
+  await article.click('h1');
+  const recorded = await waitFor(() => worker.evaluate(async () => (await chrome.storage.session.get('lastActive')).lastActive));
+  assert.equal(recorded?.tabId, tabId);
+  assert.match(recorded.url, /riverfront-park-plan/);
+});
+
+await test('when the browser reports an internal page (as Crest does), the page you last used is read', async () => {
+  await worker.evaluate((t) => chrome.storage.session.set({ lastActive: { tabId: t.id, windowId: 1, url: t.url, at: Date.now() } }),
+    { id: tabId, url: `${SITE}/2026/11/08/city-council-approves-riverfront-park-plan/` });
+  const p = await popupWithFakeTabs({ active: [{ id: 999010, windowId: 1, active: true, url: 'chrome://newtab/' }], window: [] });
+  await p.waitForSelector('#view-result:not([hidden])');
+  assert.equal(await p.textContent('#verdict-title'), 'News article detected');
+  await p.close();
+});
+
 await test('on a tab that isn\'t a web page, the popup says what Chrome reports', async () => {
+  await clearLastActive();
   const p = await popupWithFakeTabs({ active: [{ id: 999002, windowId: 1, active: true, url: 'chrome://newtab/' }], window: [] });
   await p.waitForSelector('#view-unsupported:not([hidden])');
   assert.equal(await p.textContent('#unsupported-reason'), 'Chrome reports this tab as “chrome://newtab/”. Chrome doesn’t let extensions read its own pages. Open a news article and try again.');
+  // Access is already granted in this run, so the hint is to click the article.
+  await p.waitForSelector('#unsupported-hint:not([hidden])');
+  assert.match(await p.textContent('#unsupported-hint'), /Click anywhere on it/);
+  assert.equal(await p.isHidden('#allow-access'), true);
   await p.close();
+  await clearLastActive();
 
+  await clearLastActive();
   const split = await popupWithFakeTabs({
     active: [{ id: 999003, windowId: 1, active: true, url: 'chrome://newtab/', splitViewId: 8 }],
     window: [{ id: 999003, windowId: 1, url: 'chrome://newtab/', splitViewId: 8 }, { id: 999004, windowId: 1, url: 'chrome://settings/', splitViewId: 8 }],
@@ -508,6 +535,7 @@ await test('on a tab that isn\'t a web page, the popup says what Chrome reports'
   assert.match(await split.textContent('#unsupported-reason'), /In split view, click inside the article’s side first/);
   await split.close();
 
+  await clearLastActive();
   const reader = await popupWithFakeTabs({ active: [{ id: 999005, windowId: 1, active: true, url: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/reader.html?url=x' }], window: [] });
   await reader.waitForSelector('#view-unsupported:not([hidden])');
   assert.match(await reader.textContent('#unsupported-reason'), /shown by another extension/);
@@ -857,6 +885,31 @@ await test('updating replaces a stored Glide URL with the relay default and dele
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.rmSync(profile, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 5. The shipped build, with no site access granted
+// ---------------------------------------------------------------------------
+
+console.log('\nShipped build');
+await test('when the browser hides the current tab, the popup offers to allow access', async () => {
+  const shipped = await chromium.launchPersistentContext('', {
+    channel: 'chromium', headless: true, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
+  });
+  try {
+    const sw = shipped.serviceWorkers()[0] || await shipped.waitForEvent('serviceworker');
+    const id = new URL(sw.url()).host;
+    const p = await shipped.newPage();
+    await p.addInitScript(() => {
+      chrome.tabs.query = async (q) => (q.active ? [{ id: 999020, windowId: 1, active: true, url: 'chrome://newtab/' }] : []);
+    });
+    await p.goto(`chrome-extension://${id}/src/popup/popup.html`);
+    await p.waitForSelector('#allow-access:not([hidden])');
+    assert.match(await p.textContent('#unsupported-hint'), /Some browsers, such as Crest/);
+    assert.equal(await p.textContent('#allow-access'), 'Allow mEditor to find the article');
+  } finally {
+    await shipped.close();
   }
 });
 

@@ -1,4 +1,4 @@
-import { getSettings, getLibraryUrl, toPayload, shortHost, timeAgo } from '../shared/settings.js';
+import { getSettings, saveSettings, getLibraryUrl, toPayload, shortHost, timeAgo } from '../shared/settings.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -37,7 +37,51 @@ async function getTargetTab() {
 
   // Some setups report the popup's window oddly; fall back to the last focused window.
   const focused = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
-  return focused.find(isWebTab) || tab;
+  const focusedWeb = focused.find(isWebTab);
+  if (focusedWeb) return focusedWeb;
+
+  // Browsers that draw their own tabs (such as Crest) may report an internal page as active.
+  // mEditor's page script records the page you last viewed or clicked; use that.
+  const { lastActive } = await chrome.runtime.sendMessage({ type: 'meditor:last-active' }).catch(() => ({}));
+  if (lastActive) {
+    const recorded = await chrome.tabs.get(lastActive.tabId).catch(() => null);
+    if (recorded && (isWebTab(recorded) || !tabUrl(recorded))) {
+      return { ...recorded, url: tabUrl(recorded) || lastActive.url };
+    }
+  }
+  return tab;
+}
+
+const ALL_SITES = ['http://*/*', 'https://*/*'];
+
+/** Offer the one-time access that lets mEditor find the article in browsers like Crest. */
+async function offerAccess() {
+  const granted = await chrome.permissions.contains({ origins: ALL_SITES }).catch(() => false);
+  const hint = $('unsupported-hint');
+  const btn = $('allow-access');
+  hint.hidden = false;
+  if (granted) {
+    hint.textContent = 'On an article? Click anywhere on it (or reload it), then open mEditor again.';
+    btn.hidden = true;
+    return;
+  }
+  hint.textContent = 'On an article? Some browsers, such as Crest, don’t tell extensions which tab you’re on. mEditor can find it if you allow it to read pages. This turns on automatic detection.';
+  btn.hidden = false;
+  btn.onclick = async () => {
+    // First await: the permission prompt needs this click's user gesture.
+    let ok = false;
+    try {
+      ok = await chrome.permissions.request({ origins: ALL_SITES });
+    } catch {
+      ok = false;
+    }
+    if (!ok) return;
+    await saveSettings({ autoDetect: true });
+    btn.hidden = true;
+    hint.textContent = 'Done. Click anywhere on the article (or reload it), then open mEditor again.';
+    // The background worker now runs mEditor on open tabs; give it a moment, then retry.
+    setTimeout(() => load({ rescan: true }), 1500);
+  };
 }
 
 /** A short, readable form of the address Chrome reports for a tab. */
@@ -88,7 +132,7 @@ async function load({ rescan = false } = {}) {
     }
     return unsupported(/^(chrome|edge|about|devtools|view-source|chrome-untrusted):/i.test(url)
       ? `${where} Chrome doesn’t let extensions read its own pages. Open a news article and try again.`
-      : `${where} mEditor only works on regular web pages (http / https).`);
+      : `${where} mEditor only works on regular web pages (http / https).`, { offer: true });
   }
   if (tab.url && /^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com)/i.test(tab.url)) {
     return unsupported("Chrome doesn't let extensions run on the Web Store.");
@@ -115,9 +159,12 @@ async function load({ rescan = false } = {}) {
   show('view-result');
 }
 
-function unsupported(reason) {
+function unsupported(reason, { offer = false } = {}) {
   $('unsupported-reason').textContent = reason;
+  $('unsupported-hint').hidden = true;
+  $('allow-access').hidden = true;
   show('view-unsupported');
+  if (offer) offerAccess();
 }
 
 // -----------------------------------------------------------------------------
