@@ -63,7 +63,7 @@ If a build has no default URL, Settings opens on install and asks for the relay 
 
 **Updating:** unzip the new build over the same folder, then click ↻ on mEditor's card in `chrome://extensions`. Settings and history are kept. Installs from v1.1 or earlier that stored the Glide URL directly are switched to the relay automatically, and any saved token is deleted.
 
-Works in Chrome 110+ and other Chromium browsers (Edge, Brave, Arc).
+Works in Chrome 110+ and other Chromium-based browsers: Microsoft Edge, Arc, Dia, Brave, and Crest (Chromium pages only; Crest's WebKit pages don't run extensions). Edge users can install it from the Chrome Web Store after allowing extensions from other stores, or from Microsoft Edge Add-ons if you list it there.
 
 ## Using it
 

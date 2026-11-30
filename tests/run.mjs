@@ -518,7 +518,7 @@ await test('on a tab that isn\'t a web page, the popup says what Chrome reports'
   await clearLastActive();
   const p = await popupWithFakeTabs({ active: [{ id: 999002, windowId: 1, active: true, url: 'chrome://newtab/' }], window: [] });
   await p.waitForSelector('#view-unsupported:not([hidden])');
-  assert.equal(await p.textContent('#unsupported-reason'), 'Chrome reports this tab as “chrome://newtab/”. Chrome doesn’t let extensions read its own pages. Open a news article and try again.');
+  assert.equal(await p.textContent('#unsupported-reason'), 'Your browser reports this tab as “chrome://newtab/”. Browsers don’t let extensions read their own pages. Open a news article and try again.');
   // Access is already granted in this run, so the hint is to click the article.
   await p.waitForSelector('#unsupported-hint:not([hidden])');
   assert.match(await p.textContent('#unsupported-hint'), /Click anywhere on it/);
@@ -534,6 +534,19 @@ await test('on a tab that isn\'t a web page, the popup says what Chrome reports'
   await split.waitForSelector('#view-unsupported:not([hidden])');
   assert.match(await split.textContent('#unsupported-reason'), /In split view, click inside the article’s side first/);
   await split.close();
+
+  await clearLastActive();
+  // Edge's internal pages and its add-ons store are handled the same way.
+  await clearLastActive();
+  const edgePage = await popupWithFakeTabs({ active: [{ id: 999006, windowId: 1, active: true, url: 'edge://newtab/' }], window: [] });
+  await edgePage.waitForSelector('#view-unsupported:not([hidden])');
+  assert.match(await edgePage.textContent('#unsupported-reason'), /^Your browser reports this tab as “edge:\/\/newtab\/”\. Browsers don’t let extensions read their own pages/);
+  await edgePage.close();
+  await clearLastActive();
+  const edgeStore = await popupWithFakeTabs({ active: [{ id: tabId, windowId: 1, active: true, url: 'https://microsoftedge.microsoft.com/addons/detail/abc' }], window: [] });
+  await edgeStore.waitForSelector('#view-unsupported:not([hidden])');
+  assert.equal(await edgeStore.textContent('#unsupported-reason'), 'Browsers don’t let extensions run on extension stores. Open a news article and try again.');
+  await edgeStore.close();
 
   await clearLastActive();
   const reader = await popupWithFakeTabs({ active: [{ id: 999005, windowId: 1, active: true, url: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/reader.html?url=x' }], window: [] });

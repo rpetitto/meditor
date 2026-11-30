@@ -86,7 +86,7 @@ async function onReset() {
 }
 
 const ALL_SITES = ['http://*/*', 'https://*/*'];
-const DETECT_HINT = 'Chrome will ask to let mEditor read pages on all sites. Detection runs inside your browser, and nothing is sent until you click Send.';
+const DETECT_HINT = 'Your browser will ask to let mEditor read pages on all sites. Detection runs inside your browser, and nothing is sent until you click Send.';
 
 async function renderAuto(settings) {
   settings ||= await getSettings();
@@ -206,7 +206,7 @@ async function init() {
       }
       if (!granted) {
         hint.classList.add('bad');
-        hint.textContent = 'Chrome didn’t grant access, so automatic detection stays off. You can still click the mEditor icon on any article.';
+        hint.textContent = 'Your browser didn’t grant access, so automatic detection stays off. You can still click the mEditor icon on any article.';
         renderAuto();
         return;
       }

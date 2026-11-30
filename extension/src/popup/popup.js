@@ -84,7 +84,7 @@ async function offerAccess() {
   };
 }
 
-/** A short, readable form of the address Chrome reports for a tab. */
+/** A short, readable form of the address the browser reports for a tab. */
 function shownAddress(url) {
   const s = String(url || '');
   return s.length > 60 ? `${s.slice(0, 57)}…` : s;
@@ -123,19 +123,22 @@ async function load({ rescan = false } = {}) {
 
   const url = tabUrl(tab);
   if (url && !isWebTab(tab)) {
-    const where = `Chrome reports this tab as “${shownAddress(url)}”.`;
+    const where = `Your browser reports this tab as “${shownAddress(url)}”.`;
     if (inSplitView(tab)) {
       return unsupported(`${where} In split view, click inside the article’s side first, then open mEditor again.`);
     }
-    if (/^chrome-extension:/i.test(url)) {
+    if (/^(chrome-extension|extension):/i.test(url)) {
       return unsupported(`${where} That’s a page shown by another extension (for example a reader view or tab suspender), which mEditor can’t read. Open the article itself and try again.`);
     }
-    return unsupported(/^(chrome|edge|about|devtools|view-source|chrome-untrusted):/i.test(url)
-      ? `${where} Chrome doesn’t let extensions read its own pages. Open a news article and try again.`
-      : `${where} mEditor only works on regular web pages (http / https).`, { offer: true });
+    if (/^file:/i.test(url)) {
+      return unsupported(`${where} mEditor only works on web pages (http / https).`);
+    }
+    // chrome://, edge://, about: and the like: the browser's own pages.
+    return unsupported(`${where} Browsers don’t let extensions read their own pages. Open a news article and try again.`, { offer: true });
   }
-  if (tab.url && /^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com)/i.test(tab.url)) {
-    return unsupported("Chrome doesn't let extensions run on the Web Store.");
+  // Extension stores block every extension (Chrome Web Store, Microsoft Edge Add-ons).
+  if (/^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com|microsoftedge\.microsoft\.com\/addons)/i.test(url)) {
+    return unsupported('Browsers don’t let extensions run on extension stores. Open a news article and try again.');
   }
 
   let res;

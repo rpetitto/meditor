@@ -118,3 +118,19 @@ No account or login is needed.
 ```
 
 > Reviewers' test clips will appear in your mEditor app. Delete them after approval.
+
+---
+
+## Microsoft Edge Add-ons (optional second listing)
+
+Edge runs the same package, and Edge users can already install mEditor from the Chrome Web Store: Edge offers **Allow extensions from other stores** the first time. To list it in Microsoft's own store as well:
+
+1. Register free at [Microsoft Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview) (Edge program).
+2. **Create new extension** and upload the same `dist/meditor-extension-v<version>.zip`.
+3. **Availability:** choose **Hidden** to match the unlisted Chrome Web Store listing (only people with the link can install it).
+4. **Properties:** category Productivity; privacy policy URL as above.
+5. **Store listing:** reuse the description, the five 1280×800 screenshots and the 440×280 small promo tile from `store/`. The short description is the manifest summary.
+6. **Notes for certification:** paste the reviewer instructions above.
+
+The extension auto-updates from whichever store it was installed from.
+
