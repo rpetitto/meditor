@@ -62,16 +62,18 @@ async function offerAccess(reason = 'hidden') {
   const hint = $('unsupported-hint');
   const btn = $('allow-access');
   hint.hidden = false;
+  // Crest only runs extensions on pages open in its Chromium engine, never in WebKit.
+  const crestTip = 'In Crest, extensions only run on pages open in Chromium: if this page is in WebKit, choose Page → Open Page in Chromium.';
   if (granted) {
     hint.textContent = reason === 'blocked'
-      ? 'Try reloading the page, then open mEditor again.'
-      : 'On an article? Click anywhere on it (or reload it), then open mEditor again.';
+      ? `${crestTip} Otherwise, reload the page and open mEditor again.`
+      : `${crestTip} Otherwise, click anywhere on the article (or reload it), then open mEditor again.`;
     btn.hidden = true;
     return;
   }
   hint.textContent = reason === 'blocked'
-    ? 'Some browsers, such as Crest, don’t give extensions access to the page you’re on when you click their icon. Allow mEditor to read pages, then try again. This turns on automatic detection.'
-    : 'On an article? Some browsers, such as Crest, don’t tell extensions which tab you’re on. mEditor can find it if you allow it to read pages. This turns on automatic detection.';
+    ? `${crestTip} Some browsers also don’t give extensions access to the page you’re on; allow mEditor to read pages, then try again (this turns on automatic detection).`
+    : `${crestTip} Some browsers also don’t tell extensions which tab you’re on; mEditor can find it if you allow it to read pages (this turns on automatic detection).`;
   btn.hidden = false;
   btn.onclick = async () => {
     // First await: the permission prompt needs this click's user gesture.

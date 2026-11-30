@@ -72,6 +72,7 @@ Works in Chrome 110+ and other Chromium-based browsers: Microsoft Edge, Arc, Dia
 - **Fix anything before sending.** Title, URL, image, date and author chips are all editable, and the *JSON payload* tab shows exactly what will be posted.
 - **Click Send to mEditor** (or press <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd>). The button turns green ("Saved to mEditor") when the clip is saved. If it fails, it turns red with a plain explanation; hover the message for the technical detail.
 - On pages that don't look like articles, the button becomes **Send anyway**. Detection guides you but never blocks you.
+- **In Crest, extensions only run on pages open in Chromium.** On a page open in WebKit, mEditor can't read anything: choose **Page → Open Page in Chromium** (or set Chromium for that site in Site Controls). The popup says so when it can't read a page.
 - **Crest and other browsers that draw their own tabs** may report an internal page as the current tab. mEditor then uses the page you last viewed or clicked. The first time, the popup offers **Allow mEditor to find the article**, which grants site access and turns on automatic detection so pages can report themselves.
 
 ### Settings

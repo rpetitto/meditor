@@ -532,7 +532,7 @@ await test('on a tab that isn\'t a web page, the popup says what Chrome reports'
   assert.equal(await p.textContent('#unsupported-reason'), 'Your browser reports this tab as “chrome://newtab/”. Browsers don’t let extensions read their own pages. Open a news article and try again.');
   // Access is already granted in this run, so the hint is to click the article.
   await p.waitForSelector('#unsupported-hint:not([hidden])');
-  assert.match(await p.textContent('#unsupported-hint'), /Click anywhere on it/);
+  assert.match(await p.textContent('#unsupported-hint'), /open in Chromium.*click anywhere on the article/);
   assert.equal(await p.isHidden('#allow-access'), true);
   await p.close();
   await clearLastActive();
@@ -930,7 +930,7 @@ await test('when the browser hides the current tab, the popup offers to allow ac
     });
     await p.goto(`chrome-extension://${id}/src/popup/popup.html`);
     await p.waitForSelector('#allow-access:not([hidden])');
-    assert.match(await p.textContent('#unsupported-hint'), /Some browsers, such as Crest/);
+    assert.match(await p.textContent('#unsupported-hint'), /^In Crest, extensions only run on pages open in Chromium.*don’t tell extensions which tab/);
     assert.equal(await p.textContent('#allow-access'), 'Allow mEditor to find the article');
   } finally {
     await shipped.close();
@@ -955,7 +955,7 @@ await test('when the browser gives no access to the page on screen, the popup of
     await p.goto(`chrome-extension://${id}/src/popup/popup.html`);
     await p.waitForSelector('#allow-access:not([hidden])');
     assert.equal(await p.textContent('#unsupported-reason'), 'mEditor couldn’t read this page.');
-    assert.match(await p.textContent('#unsupported-hint'), /don’t give extensions access to the page you’re on/);
+    assert.match(await p.textContent('#unsupported-hint'), /^In Crest, extensions only run on pages open in Chromium.*don’t give extensions access to the page you’re on/);
   } finally {
     await shipped.close();
   }
