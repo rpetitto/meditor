@@ -50,7 +50,7 @@ The extension only knows the relay's address. The relay checks each clip and add
 2. **Build the extension with that URL as its default:**
    ```bash
    echo 'https://meditor-relay.<you>.workers.dev/' > .webhook-url   # gitignored
-   npm run package      # → dist/meditor-extension-v1.5.0.zip
+   npm run package      # → dist/meditor-extension-v1.5.1.zip
    ```
    The packager refuses to bake in a raw `glideapps.com` URL, because users would then need the token.
 3. **Publish it** to the Chrome Web Store as an unlisted item (see [Publishing](#publishing-to-the-chrome-web-store)), and share the store link. Or **install the zip directly** on each computer:

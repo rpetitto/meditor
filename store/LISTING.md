@@ -2,7 +2,7 @@
 
 Copy each value into the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole). The fields below follow the dashboard's tabs.
 
-**Upload:** `dist/meditor-extension-v1.5.0.zip` (built with `npm run package`, with the relay URL in `.webhook-url`).
+**Upload:** `dist/meditor-extension-v1.5.1.zip` (built with `npm run package`, with the relay URL in `.webhook-url`).
 
 ---
 

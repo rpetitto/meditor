@@ -464,6 +464,56 @@ await test('opening mEditor reads the page on demand and badges it', async () =>
   assert.equal(await waitFor(async () => (await badge()) === '✓' && '✓'), '✓');
 });
 
+// Simulate what Chrome reports about tabs (split view, internal pages) by replacing
+// chrome.tabs.query in the popup before it loads. Real tab ids are kept so extraction works.
+async function popupWithFakeTabs(fake) {
+  const p = await ctx.newPage();
+  await p.setViewportSize({ width: 384, height: 600 });
+  await p.addInitScript((tabs) => {
+    const real = chrome.tabs.query.bind(chrome.tabs);
+    chrome.tabs.query = async (q) => {
+      if (q.active) return tabs.active;
+      if (q.windowId !== undefined) return tabs.window;
+      return real(q);
+    };
+  }, fake);
+  await p.goto(`chrome-extension://${extId}/src/popup/popup.html`);
+  return p;
+}
+
+await test('split view: when Chrome reports the other pane as active, the article pane is used', async () => {
+  const p = await popupWithFakeTabs({
+    active: [{ id: 999001, windowId: 1, active: true, url: 'chrome://newtab/', splitViewId: 7 }],
+    window: [
+      { id: 999001, windowId: 1, url: 'chrome://newtab/', splitViewId: 7 },
+      { id: tabId, windowId: 1, url: `${SITE}/2026/11/08/city-council-approves-riverfront-park-plan/`, splitViewId: 7 },
+    ],
+  });
+  await p.waitForSelector('#view-result:not([hidden])');
+  assert.equal(await p.textContent('#verdict-title'), 'News article detected');
+  await p.close();
+});
+
+await test('on a tab that isn\'t a web page, the popup says what Chrome reports', async () => {
+  const p = await popupWithFakeTabs({ active: [{ id: 999002, windowId: 1, active: true, url: 'chrome://newtab/' }], window: [] });
+  await p.waitForSelector('#view-unsupported:not([hidden])');
+  assert.equal(await p.textContent('#unsupported-reason'), 'Chrome reports this tab as “chrome://newtab/”. Chrome doesn’t let extensions read its own pages. Open a news article and try again.');
+  await p.close();
+
+  const split = await popupWithFakeTabs({
+    active: [{ id: 999003, windowId: 1, active: true, url: 'chrome://newtab/', splitViewId: 8 }],
+    window: [{ id: 999003, windowId: 1, url: 'chrome://newtab/', splitViewId: 8 }, { id: 999004, windowId: 1, url: 'chrome://settings/', splitViewId: 8 }],
+  });
+  await split.waitForSelector('#view-unsupported:not([hidden])');
+  assert.match(await split.textContent('#unsupported-reason'), /In split view, click inside the article’s side first/);
+  await split.close();
+
+  const reader = await popupWithFakeTabs({ active: [{ id: 999005, windowId: 1, active: true, url: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/reader.html?url=x' }], window: [] });
+  await reader.waitForSelector('#view-unsupported:not([hidden])');
+  assert.match(await reader.textContent('#unsupported-reason'), /shown by another extension/);
+  await reader.close();
+});
+
 await test('without a webhook, the send button asks for one instead', async () => {
   await popup.waitForSelector('#view-result:not([hidden])');
   assert.equal(await popup.textContent('#send-label'), 'Connect mEditor');

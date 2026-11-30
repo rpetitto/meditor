@@ -14,12 +14,36 @@ const state = {
 // Boot
 // -----------------------------------------------------------------------------
 
+const tabUrl = (t) => t?.url || t?.pendingUrl || '';
+const isWebTab = (t) => /^https?:/i.test(tabUrl(t));
+const inSplitView = (t) => typeof t?.splitViewId === 'number' && t.splitViewId !== (chrome.tabs.SPLIT_VIEW_ID_NONE ?? -1);
+
 async function getTargetTab() {
   // ?tabId= lets the popup be opened as a normal page (handy for debugging).
   const forced = Number(new URLSearchParams(location.search).get('tabId'));
   if (forced) return chrome.tabs.get(forced);
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  return tab;
+
+  const active = await chrome.tabs.query({ active: true, currentWindow: true });
+  let tab = active.find(isWebTab) || active[0];
+  if (isWebTab(tab)) return tab;
+
+  // Split view: two tabs share the window and Chrome may report the other pane as active.
+  if (inSplitView(tab)) {
+    const partners = (await chrome.tabs.query({ windowId: tab.windowId }))
+      .filter((t) => t.id !== tab.id && t.splitViewId === tab.splitViewId);
+    const web = partners.find(isWebTab);
+    if (web) return web;
+  }
+
+  // Some setups report the popup's window oddly; fall back to the last focused window.
+  const focused = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
+  return focused.find(isWebTab) || tab;
+}
+
+/** A short, readable form of the address Chrome reports for a tab. */
+function shownAddress(url) {
+  const s = String(url || '');
+  return s.length > 60 ? `${s.slice(0, 57)}…` : s;
 }
 
 async function requestExtraction(tabId) {
@@ -53,10 +77,18 @@ async function load({ rescan = false } = {}) {
   if (!tab?.id) return unsupported('There is no active tab to read.');
   state.tabId = tab.id;
 
-  if (tab.url && !/^https?:/i.test(tab.url)) {
-    return unsupported(/^(chrome|edge|about|chrome-extension|devtools|view-source):/i.test(tab.url)
-      ? "Chrome doesn't let extensions read its own pages. Open a news article and try again."
-      : 'mEditor only works on regular web pages (http / https).');
+  const url = tabUrl(tab);
+  if (url && !isWebTab(tab)) {
+    const where = `Chrome reports this tab as “${shownAddress(url)}”.`;
+    if (inSplitView(tab)) {
+      return unsupported(`${where} In split view, click inside the article’s side first, then open mEditor again.`);
+    }
+    if (/^chrome-extension:/i.test(url)) {
+      return unsupported(`${where} That’s a page shown by another extension (for example a reader view or tab suspender), which mEditor can’t read. Open the article itself and try again.`);
+    }
+    return unsupported(/^(chrome|edge|about|devtools|view-source|chrome-untrusted):/i.test(url)
+      ? `${where} Chrome doesn’t let extensions read its own pages. Open a news article and try again.`
+      : `${where} mEditor only works on regular web pages (http / https).`);
   }
   if (tab.url && /^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com)/i.test(tab.url)) {
     return unsupported("Chrome doesn't let extensions run on the Web Store.");
@@ -66,7 +98,9 @@ async function load({ rescan = false } = {}) {
   try {
     res = await requestExtraction(tab.id);
   } catch (err) {
-    return unsupported('This page blocked mEditor from reading it. Try reloading the page, then open mEditor again.');
+    return unsupported(inSplitView(tab)
+      ? 'mEditor couldn’t read this tab. In split view, click inside the article’s side first, then open mEditor again.'
+      : 'This page blocked mEditor from reading it. Try reloading the page, then open mEditor again.');
   }
   if (!res?.ok) return unsupported(res?.error || 'Something went wrong reading this page.');
 
