@@ -42,30 +42,36 @@ async function getTargetTab() {
 
   // Browsers that draw their own tabs (such as Crest) may report an internal page as active.
   // mEditor's page script records the page you last viewed or clicked; use that.
+  return (await lastUsedTab(tab?.id)) || tab;
+}
+
+/** The web page the user last viewed or clicked (reported by mEditor's page script), if any. */
+async function lastUsedTab(excludeId) {
   const { lastActive } = await chrome.runtime.sendMessage({ type: 'meditor:last-active' }).catch(() => ({}));
-  if (lastActive) {
-    const recorded = await chrome.tabs.get(lastActive.tabId).catch(() => null);
-    if (recorded && (isWebTab(recorded) || !tabUrl(recorded))) {
-      return { ...recorded, url: tabUrl(recorded) || lastActive.url };
-    }
-  }
-  return tab;
+  if (!lastActive || lastActive.tabId === excludeId) return null;
+  const recorded = await chrome.tabs.get(lastActive.tabId).catch(() => null);
+  if (!recorded || (tabUrl(recorded) && !isWebTab(recorded))) return null;
+  return { ...recorded, url: tabUrl(recorded) || lastActive.url };
 }
 
 const ALL_SITES = ['http://*/*', 'https://*/*'];
 
 /** Offer the one-time access that lets mEditor find the article in browsers like Crest. */
-async function offerAccess() {
+async function offerAccess(reason = 'hidden') {
   const granted = await chrome.permissions.contains({ origins: ALL_SITES }).catch(() => false);
   const hint = $('unsupported-hint');
   const btn = $('allow-access');
   hint.hidden = false;
   if (granted) {
-    hint.textContent = 'On an article? Click anywhere on it (or reload it), then open mEditor again.';
+    hint.textContent = reason === 'blocked'
+      ? 'Try reloading the page, then open mEditor again.'
+      : 'On an article? Click anywhere on it (or reload it), then open mEditor again.';
     btn.hidden = true;
     return;
   }
-  hint.textContent = 'On an article? Some browsers, such as Crest, don’t tell extensions which tab you’re on. mEditor can find it if you allow it to read pages. This turns on automatic detection.';
+  hint.textContent = reason === 'blocked'
+    ? 'Some browsers, such as Crest, don’t give extensions access to the page you’re on when you click their icon. Allow mEditor to read pages, then try again. This turns on automatic detection.'
+    : 'On an article? Some browsers, such as Crest, don’t tell extensions which tab you’re on. mEditor can find it if you allow it to read pages. This turns on automatic detection.';
   btn.hidden = false;
   btn.onclick = async () => {
     // First await: the permission prompt needs this click's user gesture.
@@ -145,9 +151,23 @@ async function load({ rescan = false } = {}) {
   try {
     res = await requestExtraction(tab.id);
   } catch (err) {
-    return unsupported(inSplitView(tab)
-      ? 'mEditor couldn’t read this tab. In split view, click inside the article’s side first, then open mEditor again.'
-      : 'This page blocked mEditor from reading it. Try reloading the page, then open mEditor again.');
+    // Some browsers (Crest) point the popup at, or give access to, a different tab than the
+    // one on screen. Try the page the user last viewed or clicked before giving up.
+    const alt = await lastUsedTab(tab.id);
+    if (alt) {
+      try {
+        res = await requestExtraction(alt.id);
+        tab = alt;
+        state.tabId = alt.id;
+      } catch {
+        res = null;
+      }
+    }
+    if (!res) {
+      return unsupported(inSplitView(tab)
+        ? 'mEditor couldn’t read this tab. In split view, click inside the article’s side first, then open mEditor again.'
+        : 'mEditor couldn’t read this page.', { offer: 'blocked' });
+    }
   }
   if (!res?.ok) return unsupported(res?.error || 'Something went wrong reading this page.');
 
@@ -167,7 +187,7 @@ function unsupported(reason, { offer = false } = {}) {
   $('unsupported-hint').hidden = true;
   $('allow-access').hidden = true;
   show('view-unsupported');
-  if (offer) offerAccess();
+  if (offer) offerAccess(offer === 'blocked' ? 'blocked' : 'hidden');
 }
 
 // -----------------------------------------------------------------------------

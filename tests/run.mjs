@@ -514,6 +514,17 @@ await test('when the browser reports an internal page (as Crest does), the page 
   await p.close();
 });
 
+await test('when the browser points mEditor at a tab it can\'t read, the page you last used is read', async () => {
+  await worker.evaluate((t) => chrome.storage.session.set({ lastActive: { tabId: t.id, windowId: 1, url: t.url, at: Date.now() } }),
+    { id: tabId, url: `${SITE}/2026/11/08/city-council-approves-riverfront-park-plan/` });
+  // A tab id with no readable page and no visible address, as Crest can report.
+  const p = await popupWithFakeTabs({ active: [{ id: 999030, windowId: 1, active: true }], window: [] });
+  await p.waitForSelector('#view-result:not([hidden])');
+  assert.equal(await p.textContent('#verdict-title'), 'News article detected');
+  await p.close();
+  await clearLastActive();
+});
+
 await test('on a tab that isn\'t a web page, the popup says what Chrome reports', async () => {
   await clearLastActive();
   const p = await popupWithFakeTabs({ active: [{ id: 999002, windowId: 1, active: true, url: 'chrome://newtab/' }], window: [] });
@@ -921,6 +932,30 @@ await test('when the browser hides the current tab, the popup offers to allow ac
     await p.waitForSelector('#allow-access:not([hidden])');
     assert.match(await p.textContent('#unsupported-hint'), /Some browsers, such as Crest/);
     assert.equal(await p.textContent('#allow-access'), 'Allow mEditor to find the article');
+  } finally {
+    await shipped.close();
+  }
+});
+
+await test('when the browser gives no access to the page on screen, the popup offers to allow it', async () => {
+  const shipped = await chromium.launchPersistentContext('', {
+    channel: 'chromium', headless: true, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
+  });
+  try {
+    const sw = shipped.serviceWorkers()[0] || await shipped.waitForEvent('serviceworker');
+    const id = new URL(sw.url()).host;
+    const page = await shipped.newPage();
+    await page.goto(`${ORIGIN}/2026/11/08/city-council-approves-riverfront-park-plan/`);
+    const articleTab = await sw.evaluate(async () => Math.max(...(await chrome.tabs.query({})).map((t) => t.id)));
+    // The real article tab, but no access granted for it (the click didn't grant activeTab).
+    const p = await shipped.newPage();
+    await p.addInitScript((tid) => {
+      chrome.tabs.query = async (q) => (q.active ? [{ id: tid, windowId: 1, active: true }] : []);
+    }, articleTab);
+    await p.goto(`chrome-extension://${id}/src/popup/popup.html`);
+    await p.waitForSelector('#allow-access:not([hidden])');
+    assert.equal(await p.textContent('#unsupported-reason'), 'mEditor couldn’t read this page.');
+    assert.match(await p.textContent('#unsupported-hint'), /don’t give extensions access to the page you’re on/);
   } finally {
     await shipped.close();
   }
